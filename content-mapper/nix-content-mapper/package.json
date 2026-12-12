@@ -1,0 +1,14 @@
+{
+  "name": "nix-content-mapper",
+  "version": "0.1.0",
+  "private": true,
+  "description": "TypeScript 7.1 content mapper: exposes a NixOS module's declared options as a TS type",
+  "type": "module",
+  "files": ["mapper.mjs", "options.nix"],
+  "typescript": {
+    "contentMapper": {
+      "exec": ["node", "./mapper.mjs"]
+    }
+  },
+  "license": "MIT"
+}

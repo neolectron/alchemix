@@ -1,0 +1,38 @@
+import * as Alchemy from "alchemy";
+import * as Config from "effect/Config";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Nix from "./src/index.ts";
+
+const ssh = { host: "127.0.0.1", identityFile: ".alchemix/ssh/id_ed25519" };
+
+export default Alchemy.Stack(
+  "Alchemix",
+  {
+    providers: Layer.mergeAll(Nix.providers(), Alchemy.RandomProvider()),
+    state: Alchemy.localState(),
+  },
+  Effect.gen(function* () {
+    const server = yield* Nix.Machine("server", {
+      configuration: "vm/server.nix",
+      ssh: { ...ssh, port: 2201 },
+      address: "192.168.77.10",
+    });
+    const laptop = yield* Nix.Machine("laptop", {
+      configuration: "vm/laptop.nix",
+      ssh: { ...ssh, port: 2202 },
+    });
+
+    const apiKey = yield* Alchemy.makeRandom("proxy-api-key", { bytes: 24 });
+    const port = yield* Config.Int("PROXY_PORT").pipe(Config.withDefault(8317));
+
+    const proxy = yield* Nix.CLIProxyAPI("cliproxy", { compute: server, apiKey, port });
+    yield* Nix.ClaudeCode("claude", { compute: laptop, inference: proxy.inference });
+
+    return {
+      inference: proxy.inference.url,
+      server: server.toplevel,
+      laptop: laptop.toplevel,
+    };
+  }),
+);

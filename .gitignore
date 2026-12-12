@@ -1,0 +1,6 @@
+node_modules/
+.alchemy/
+.alchemix/
+result*
+*.qcow2
+*.pid

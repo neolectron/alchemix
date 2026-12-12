@@ -1,0 +1,26 @@
+{
+  "name": "alchemix",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Nix provider for Alchemy (Infrastructure as Effects) \u2014 proof of concept",
+  "license": "MIT",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "deploy": "alchemy deploy",
+    "destroy": "alchemy destroy",
+    "test:e2e": "vitest run",
+    "vm:up": "vm/up.sh",
+    "vm:down": "vm/down.sh"
+  },
+  "dependencies": {
+    "@effect/platform-node": "~4.2.1",
+    "alchemy": "2.0.0-beta.88",
+    "effect": "~4.2.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2"
+  }
+}
