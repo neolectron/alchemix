@@ -2,7 +2,7 @@
  * The same services as alchemy.run.ts, all on the Mac Alchemy runs on:
  * nix-darwin for the system, home-manager for the current user, no SSH.
  *
- *   NODE_OPTIONS='--import ./src/register.mjs' alchemy deploy darwin.run.ts
+ *   NODE_OPTIONS='--import ./src/register.mjs' alchemy deploy --config darwin.run.ts
  */
 import * as os from "node:os";
 import * as Alchemy from "alchemy";

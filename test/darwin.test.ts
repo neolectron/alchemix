@@ -30,7 +30,7 @@ const bash = (command: string) =>
 const alchemy = (args: string[], env: Record<string, string> = {}, ok = [0]) => {
   const out = sh(
     "node_modules/.bin/alchemy",
-    [...args, "darwin.run.ts", "--no-input", "--stage", STAGE],
+    [...args, "--config", "darwin.run.ts", "--no-input", "--stage", STAGE],
     { NODE_OPTIONS: "--import ./src/register.mjs", ...env },
     ok,
   );
