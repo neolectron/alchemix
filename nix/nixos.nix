@@ -1,13 +1,25 @@
 # A NixOS machine: its base configuration plus the modules Alchemy
 # resources contributed to it. Evaluates to the system toplevel.
+#
+# `nixpkgs` is either a source tree (import "${nixpkgs}/nixos") or a flake,
+# in which case `nixpkgs.lib.nixosSystem` is used, exactly as a flake's
+# nixosConfigurations would (same version suffix, same registry pins). With
+# a flake, the platform comes from the configuration (nixpkgs.hostPlatform).
 {
-  configuration,
+  configuration ? { },
   modules ? [ ],
   system ? "x86_64-linux",
   nixpkgs ? import ./nixpkgs.nix,
   attr ? "toplevel",
 }:
-(import "${nixpkgs}/nixos" {
-  inherit system;
-  configuration.imports = [ configuration ] ++ modules;
-}).config.system.build.${attr}
+let
+  eval =
+    if nixpkgs ? lib.nixosSystem then
+      nixpkgs.lib.nixosSystem { modules = [ configuration ] ++ modules; }
+    else
+      import "${nixpkgs}/nixos" {
+        inherit system;
+        configuration.imports = [ configuration ] ++ modules;
+      };
+in
+eval.config.system.build.${attr}

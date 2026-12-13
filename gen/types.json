@@ -1,0 +1,8 @@
+{
+  "home": [{ "flake": "nix-index-database", "module": "nix-index" }],
+  "nixos": [
+    { "flake": "home-manager", "module": "home-manager" },
+    { "flake": "nix-index-database", "module": "nix-index" }
+  ],
+  "darwin": []
+}

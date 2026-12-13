@@ -122,7 +122,8 @@ export const Home = (id: string, options: HomeOptions) => {
       system: machine.system ?? localSystem(),
       ssh: machine.ssh && { ...machine.ssh, user },
       signingKey: machine.signingKey,
-      nixpkgs: machine.nixpkgs,
+      // A flake nixpkgs (lib.nixosSystem) only applies to the machine; homes use the pin.
+      nixpkgs: typeof machine.nixpkgs === "string" ? machine.nixpkgs : undefined,
       after: Output.interpolate`${options.on.address}`,
     });
   }

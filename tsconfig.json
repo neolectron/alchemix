@@ -17,6 +17,7 @@
   },
   "include": [
     "src",
+    "hosts",
     "test",
     "modules",
     "alchemy.run.ts", "darwin.run.ts"

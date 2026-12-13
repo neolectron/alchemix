@@ -156,6 +156,50 @@ can't catch priority conflicts; the e2e test did.
   friction is the Node hook for importing `.nix` files (`NODE_OPTIONS`),
   which a TypeScript-only config doesn't need at all.
 
+## What a deploy does
+
+Alchemy runs your TypeScript; Nix still does all the building. Per machine or home:
+
+1. **Render.** The TypeScript config becomes plain Nix files in
+   `.alchemix/build/<id>/`: `entry.nix` (base configuration + module list),
+   `_config.nix` (your typed config, rendered), one `.json` per bound `.nix`
+   module. Flake packages and modules are `builtins.getFlake "<locked url>"`.
+2. **Evaluate** `entry.nix` to a derivation (`nix-instantiate`). `alchemy plan`
+   stops here: same `.drv` as last deploy means no change.
+3. **Build** it locally (`nix-store --realise`): the system toplevel or the
+   home-manager generation, a store path like any `nixos-rebuild build`.
+4. **Ship**: sign into `.alchemix/cache`, `nix copy` over SSH (nothing to copy locally).
+5. **Activate**: `switch-to-configuration switch` (NixOS), `activate`
+   (nix-darwin, home-manager), the same scripts `nixos-rebuild` /
+   `darwin-rebuild` / `home-manager switch` run.
+
+The machine never sees TypeScript or the generated files: it gets a store
+path, exactly as with `nixos-rebuild --target-host`.
+
+## Porting a real config: `neolectron/nixfiles`' frostbit
+
+[hosts/frostbit.ts](hosts/frostbit.ts) is `hosts/frostbit/default.nix` in
+TypeScript: the feature list (checked against what the flake exports), the
+user, the home-manager wiring. Features come from the flake as they are
+(`flakeModules.nixfiles.nixos.terminal`) or from TypeScript, one at a time:
+[locale, steam, chrome, utility-apps](features/nixfiles/) are rewritten with
+`nixosModule()` / `homeModule()`.
+
+[test/frostbit.test.ts](test/frostbit.test.ts) proves it's the same machine:
+the TypeScript version evaluates to **the same derivation** as
+`nixosConfigurations.frostbit` (the system running on frostbit today), with
+and without the four rewritten features. Nothing is built or activated.
+
+Things that had to match for the hash to be identical:
+- **The flake's own nixpkgs** via `lib.nixosSystem` (`nixpkgs: flakeInput(...)`),
+  and inputs that `follows` the nixfiles lock instead of new versions.
+- **Module nesting.** flake-parts wraps each `flake.modules.<class>.<name>`
+  three `imports` deep, and the module system merges lists (`home.packages`)
+  in breadth-first order. A rewritten feature one level shallower moved four
+  packages in `home-manager-path`. `homeModule()` mirrors the nesting.
+- Option types of flake modules are generated too ([gen/types.json](gen/types.json)):
+  `home-manager.*` and `programs.nix-index-database.*` are typed.
+
 ## Typed `.nix` modules
 
 Each service is a plain module that declares its own options and its class
@@ -264,7 +308,7 @@ Then it runs the real `alchemy` CLI against them:
 | remove a service | Dropping `ClaudeCode` from the stack: `[alice/claude] unbind`, alice's home re-activates without it, her secret is deleted, both machines `noop`. |
 | destroy | Both machines back on their booted base system, alice's home back to an empty generation. Service unit gone, secrets removed, `claude` gone. |
 
-Last local run: **20/20 passed** (13 e2e on fresh VMs, 3 type tests, 4 LSP tests).
+Last local run: **22/22 passed** (13 e2e on fresh VMs, 3 type tests, 4 LSP tests, 2 frostbit port tests).
 
 ### macOS: nix-darwin + home-manager on the runner
 

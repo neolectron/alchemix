@@ -82,7 +82,19 @@ const genPackages = () => {
  * Alchemy Output. Repeated big types are interned as aliases.
  */
 const genOptions = (which, system, typeName, file) => {
-  const tree = evalJson(`options-${which}`, "gen/options.nix", ["--argstr", "which", which, "--argstr", "system", system]);
+  // Options of the flake modules listed in gen/types.json are typed too.
+  const extra = JSON.parse(fs.readFileSync(path.join(ROOT, "gen", "types.json"), "utf8"))[which] ?? [];
+  const lock = extra.length ? JSON.parse(fs.readFileSync(path.join(OUT, "flakes.lock.json"), "utf8")) : {};
+  const cls = which === "home" ? ["homeModules", "homeManagerModules", "modules.homeManager"] : which === "nixos" ? ["nixosModules", "modules.nixos"] : ["darwinModules", "modules.darwin"];
+  const mods = extra.map(({ flake, module }) => {
+    const f = flakeExpr(lock, flake);
+    return `(let f = ${f}; in ${cls.map((a) => `f.${a}.${JSON.stringify(module)} or `).join("")}(throw "no module"))`;
+  });
+  const tag = extra.length ? `-${createHash("sha256").update(JSON.stringify(mods)).digest("hex").slice(0, 8)}` : "";
+  const tree = evalJson(`options-${which}${tag}`, "gen/options.nix", [
+    "--argstr", "which", which, "--argstr", "system", system,
+    ...(extra.length ? ["--extra-experimental-features", "nix-command flakes", "--arg", "extraModules", `[ ${mods.join(" ")} ]`] : []),
+  ]);
   const aliases = new Map();
   const intern = (t) => {
     if (t.length < 160) return t;
@@ -134,26 +146,50 @@ const genOptions = (which, system, typeName, file) => {
 };
 
 // ------------------------------------------------------------- flakes
+/** Nix expression for a locked flake (or an input another flake locks). */
+const flakeExpr = (lock, name) => {
+  const e = lock[name];
+  return e.follows
+    ? `(${flakeExpr(lock, e.follows.split("/")[0])}).inputs.${e.follows.split("/").slice(1).join(".inputs.")}`
+    : `(builtins.getFlake ${JSON.stringify(e.url)})`;
+};
+
 const genFlakes = () => {
   const inputs = JSON.parse(fs.readFileSync(path.join(ROOT, "gen", "flakes.json"), "utf8"));
   const lockPath = path.join(OUT, "flakes.lock.json");
-  // Locked like flake.lock: an input is only re-resolved with --update.
+  // Locked like flake.lock: an input is only re-resolved with --update. An
+  // input that `follows` another flake's input uses that flake's own lock.
   const previous = fs.existsSync(lockPath) && !process.argv.includes("--update")
     ? JSON.parse(fs.readFileSync(lockPath, "utf8"))
     : {};
+  const flags = ["--extra-experimental-features", "nix-command flakes"];
   const lock = {};
-  let s = header("gen/flakes.json (locked in generated/flakes.lock.json)");
-  s += `import type { Package } from "../src/nix.ts";\n\n/** Packages each flake input exports. */\nexport interface Flakes {\n`;
   for (const [name, ref] of Object.entries(inputs)) {
-    const flags = ["--extra-experimental-features", "nix-command flakes"];
-    const url = previous[name]?.ref === ref
-      ? previous[name].url
-      : JSON.parse(sh("nix", [...flags, "flake", "metadata", "--json", ref])).url;
-    const pkgs = JSON.parse(sh("nix", [...flags, "eval", "--json", `${url}#packages.x86_64-linux`, "--apply", "builtins.attrNames"]));
-    lock[name] = { ref, url, packages: pkgs };
-    s += `  readonly ${key(name)}: { ${pkgs.map((p) => `readonly ${key(p)}: Package;`).join(" ")} };\n`;
+    if (typeof ref === "object") lock[name] = { follows: ref.follows };
+    else
+      lock[name] = {
+        ref,
+        url: previous[name]?.ref === ref
+          ? previous[name].url
+          : JSON.parse(sh("nix", [...flags, "flake", "metadata", "--json", ref])).url,
+      };
   }
-  s += `}\n`;
+  let s = header("gen/flakes.json (locked in generated/flakes.lock.json)");
+  s += `import type { FlakeModule, Package } from "../src/nix.ts";\n\n`;
+  let flakesT = `/** Packages each flake input exports. */\nexport interface Flakes {\n`;
+  let modulesT = `/** NixOS and home-manager modules each flake input exports. */\nexport interface FlakeModules {\n`;
+  let inputsT = `/** The flake inputs themselves. */\nexport type FlakeName = `;
+  for (const name of Object.keys(lock)) {
+    const info = JSON.parse(
+      sh("nix-instantiate", [...flags, "--eval", "--strict", "--json", "gen/flake-info.nix", "--arg", "flake", flakeExpr(lock, name)]),
+    );
+    Object.assign(lock[name], info);
+    flakesT += `  readonly ${key(name)}: { ${info.packages.map((p) => `readonly ${key(p)}: Package;`).join(" ")} };\n`;
+    const mods = (cls, list) => `{ ${[...new Set(list)].map((m) => `readonly ${key(m)}: FlakeModule<"${cls}">;`).join(" ")} }`;
+    modulesT += `  readonly ${key(name)}: { readonly nixos: ${mods("nixos", info.nixos)}; readonly homeManager: ${mods("homeManager", info.homeManager)} };\n`;
+  }
+  inputsT += Object.keys(lock).map((n) => JSON.stringify(n)).join(" | ") + ";\n";
+  s += flakesT + "}\n\n" + modulesT + "}\n\n" + inputsT;
   fs.writeFileSync(path.join(OUT, "flakes.ts"), s);
   fs.writeFileSync(lockPath, JSON.stringify(lock, null, 2) + "\n");
   console.error(`flakes.ts: ${Object.keys(lock).length} flakes`);
@@ -161,8 +197,9 @@ const genFlakes = () => {
 
 const want = new Set(process.argv.slice(2).filter((a) => !a.startsWith("--")));
 const all = want.size === 0;
+// Flakes first: option types may include their modules (gen/types.json).
+if (all || want.has("flakes")) genFlakes();
 if (all || want.has("packages")) genPackages();
 if (all || want.has("home")) genOptions("home", "x86_64-linux", "HomeConfig", "home.ts");
 if (all || want.has("darwin")) genOptions("darwin", "aarch64-darwin", "DarwinConfig", "darwin.ts");
 if (all || want.has("nixos")) genOptions("nixos", "x86_64-linux", "NixosConfig", "nixos.ts");
-if (all || want.has("flakes")) genFlakes();

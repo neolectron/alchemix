@@ -2,8 +2,149 @@
   "zerofetch": {
     "ref": "github:peachey2k2/0fetch",
     "url": "github:peachey2k2/0fetch/780382918d4c470bb9256312f725e1099d4cc5d8?narHash=sha256-K5QOFeBYxRC/ksSIcyQZZgZJfHt2vvCCYm/HPiIGY4Y%3D",
+    "homeManager": [],
+    "nixos": [],
     "packages": [
       "default"
+    ]
+  },
+  "nixfiles": {
+    "ref": "github:neolectron/nixfiles",
+    "url": "github:neolectron/nixfiles/de70de457093f8ea1c803591ed32c0d10d87780a?narHash=sha256-%2BK5eKdqUOWJSB9g5gp1pv7//YvXbkaADplHXxE70AEs%3D",
+    "homeManager": [
+      "agent-skills",
+      "android-phone",
+      "bitwarden",
+      "chataigne",
+      "chrome",
+      "codex-desktop",
+      "coding",
+      "curseforge",
+      "discord",
+      "dolphin",
+      "frostbit-desktop",
+      "frostbit-keybinds",
+      "game-launchers",
+      "gologin",
+      "humanlayer",
+      "keep-awake",
+      "music-prod",
+      "niri",
+      "nixvim",
+      "noctalia",
+      "obs",
+      "paper",
+      "sound",
+      "soundcraft",
+      "spotify",
+      "streamdeck",
+      "terminal",
+      "tuyau",
+      "utility-apps",
+      "vicinae",
+      "wifi-audio-streaming",
+      "wine",
+      "zed"
+    ],
+    "nixos": [
+      "android-phone",
+      "codex-desktop",
+      "coding",
+      "frostbit-audio-interface",
+      "frostbit-boot",
+      "frostbit-hardware",
+      "frostbit-networking",
+      "frostbit-peripherals",
+      "frostbit-rebuild-authorization",
+      "frostbit-streamdeck",
+      "gparted",
+      "graphics",
+      "hardware-diagnostics",
+      "locale",
+      "media-stack",
+      "niri",
+      "nix",
+      "noctalia",
+      "obs",
+      "plasma-system-monitor",
+      "sound",
+      "spotifast",
+      "steam",
+      "sunshine",
+      "terminal",
+      "wifi-audio-streaming",
+      "wsl-mount"
+    ],
+    "packages": [
+      "ast-outline",
+      "calldiff",
+      "codeburn",
+      "codex-lab-mcp",
+      "droidcam-client",
+      "frostbit-streamdeck-udev-rules",
+      "humanlayer-cli",
+      "keep-awake-mcp",
+      "node-global-packages",
+      "opencode-v2",
+      "opencodex",
+      "package-updater",
+      "secret",
+      "tuyau",
+      "vtask",
+      "wifi-audio-streaming"
+    ]
+  },
+  "nixfiles-nixpkgs": {
+    "follows": "nixfiles/nixpkgs",
+    "homeManager": [],
+    "nixos": [
+      "notDetected",
+      "readOnlyPkgs"
+    ],
+    "packages": []
+  },
+  "home-manager": {
+    "follows": "nixfiles/home-manager",
+    "homeManager": [],
+    "nixos": [
+      "default",
+      "home-manager"
+    ],
+    "packages": [
+      "ci-parse",
+      "ci-parse-lix",
+      "create-news-entry",
+      "default",
+      "docs-html",
+      "docs-htmlOpenTool",
+      "docs-json",
+      "docs-jsonModuleMaintainers",
+      "docs-manpages",
+      "home-manager",
+      "tests"
+    ]
+  },
+  "nix-index-database": {
+    "follows": "nixfiles/nix-index-database",
+    "homeManager": [
+      "default",
+      "nix-index"
+    ],
+    "nixos": [
+      "default",
+      "nix-index"
+    ],
+    "packages": [
+      "comma-with-db",
+      "default",
+      "nix-index-database",
+      "nix-index-small-database",
+      "nix-index-stable-database",
+      "nix-index-stable-small-database",
+      "nix-index-with-db",
+      "nix-index-with-small-db",
+      "nix-index-with-stable-db",
+      "nix-index-with-stable-small-db"
     ]
   }
 }

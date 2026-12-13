@@ -86,13 +86,19 @@ export const modulesOf = (bindings: ReadonlyArray<{ sid: string; data: NixModule
  */
 export type Module = { sid: string; values: unknown } & (
   | { file: string; sha256: string; inline?: undefined }
-  | { inline: true; file?: undefined }
+  | { inline: true; file?: undefined; imports?: ReadonlyArray<unknown> }
 );
 
 /** The target's own TypeScript config (and `packages`) as inline modules. */
-export const inlineModules = (config: unknown, packages: unknown[] | undefined, packagesAt: string[]) => {
+export const inlineModules = (
+  config: unknown,
+  packages: unknown[] | undefined,
+  packagesAt: string[],
+  imports: ReadonlyArray<unknown> = [],
+) => {
   const out: Module[] = [];
-  if (config !== undefined) out.push({ sid: "_config", inline: true, values: config });
+  if (config !== undefined || imports.length)
+    out.push({ sid: "_config", inline: true, values: config ?? {}, imports });
   if (packages?.length) {
     const tree = packagesAt.reduceRight<unknown>((acc, k) => ({ [k]: acc }), packages);
     out.push({ sid: "_packages", inline: true, values: tree });
@@ -140,7 +146,7 @@ export const evaluate = (
       fs.mkdirSync(dir, { recursive: true });
       for (const m of modules) {
         const config = splitSecrets(secretsDir, m.sid, m.values).config;
-        if (m.inline) fs.writeFileSync(path.join(dir, `${m.sid}.nix`), renderModule(config));
+        if (m.inline) fs.writeFileSync(path.join(dir, `${m.sid}.nix`), renderModule(config, m.imports));
         else fs.writeFileSync(path.join(dir, `${m.sid}.json`), JSON.stringify(config, null, 2));
       }
       const imports = modules

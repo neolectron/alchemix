@@ -6,7 +6,8 @@ import * as Effect from "effect/Effect";
 import type { DarwinConfig } from "../generated/darwin.ts";
 import type { NixosConfig } from "../generated/nixos.ts";
 import type { PackageName } from "../generated/packages.ts";
-import { type Package, pkg } from "./nix.ts";
+import type { HomeConfig } from "../generated/home.ts";
+import { type FlakeInput, type FlakeModule, type NixExpr, type Package, pkg } from "./nix.ts";
 import {
   evaluate,
   inlineModules,
@@ -37,7 +38,7 @@ export interface MachineProps {
    * NixOS or nix-darwin module. Every deploy builds `configuration +
    * contributed modules`, and destroying returns the machine to it.
    */
-  configuration: string;
+  configuration?: string;
   /**
    * The machine's platform. A `*-darwin` system is a Mac managed by
    * nix-darwin; anything else runs NixOS.
@@ -58,7 +59,15 @@ export interface MachineProps {
    * nixpkgs to build with: a Nix file evaluating to a nixpkgs source tree.
    * @default nix/nixpkgs.nix
    */
-  nixpkgs?: string;
+  nixpkgs?: string | FlakeInput;
+  /** Modules flakes export, imported as they are: `flakeModules.nixfiles.nixos.terminal`. */
+  imports?: Array<FlakeModule<"nixos">>;
+  /**
+   * home-manager users built into the system (`home-manager.users.<name>`),
+   * as a NixOS configuration does with the home-manager NixOS module (which
+   * must be imported). For a home deployed on its own, use `Nix.Home`.
+   */
+  homes?: Record<string, { imports?: Array<FlakeModule<"homeManager">>; config?: HomeConfig }>;
   /**
    * Nix secret signing key (`nix key generate-secret`), required with `ssh`.
    * Every closure is signed with it before it is copied, and the machine only
@@ -112,12 +121,22 @@ const systemOf = (props: MachineProps) => props.system ?? localSystem();
 export const currentSystem = (t: Target) =>
   exec(t, "readlink /run/current-system || true").pipe(Effect.map((s) => s.trim()));
 
-const ownModules = (props: MachineProps) =>
-  inlineModules(
-    props.config,
+const ownModules = (props: MachineProps) => {
+  const homes =
+    props.homes &&
+    Object.fromEntries(
+      Object.entries(props.homes).map(([user, h]) => [user, { imports: h.imports ?? [], ...h.config }]),
+    );
+  const config = homes
+    ? { ...props.config, "home-manager": { ...(props.config as Record<string, unknown> | undefined)?.["home-manager"] as object, users: homes } }
+    : props.config;
+  return inlineModules(
+    config,
     props.packages?.map((p) => (typeof p === "string" ? pkg(p) : p)),
     ["environment", "systemPackages"],
+    props.imports,
   );
+};
 
 const evaluateMachine = (dir: string, props: MachineProps, bound: Module[]) => {
   const system = systemOf(props);
@@ -126,9 +145,14 @@ const evaluateMachine = (dir: string, props: MachineProps, bound: Module[]) => {
     dir,
     isDarwin(system) ? "darwin.nix" : "nixos.nix",
     {
-      configuration: nixPath(props.configuration),
+      configuration: props.configuration && nixPath(props.configuration),
       system: nixString(system),
-      nixpkgs: props.nixpkgs && nixImport(props.nixpkgs),
+      nixpkgs:
+        props.nixpkgs === undefined
+          ? undefined
+          : typeof props.nixpkgs === "string"
+            ? nixImport(props.nixpkgs)
+            : `(${(props.nixpkgs as NixExpr).__nix})`,
     },
     modules,
     SECRETS_DIR,
@@ -185,6 +209,14 @@ export const Darwin = (
   id: string,
   props: MachineOptions<DarwinConfig> & { system?: "aarch64-darwin" | "x86_64-darwin" },
 ) => Machine(id, { ...props, system: props.system ?? "aarch64-darwin" });
+
+/**
+ * The derivation a machine's props evaluate to, without building or
+ * deploying anything (what `diff` compares). Lets a test check that a
+ * TypeScript description builds exactly an existing system.
+ */
+export const machineDrvPath = (id: string, props: MachineProps) =>
+  evaluateMachine(path.join(ROOT, ".alchemix", "plan", id), props, []);
 
 export const MachineProvider = () =>
   Provider.succeed(Machine, {

@@ -8,6 +8,14 @@ export * from "./modules.ts";
 export * from "./Services.ts";
 export {
   flakes,
+  flakeInput,
+  flakeModules,
+  homeModule,
+  nixosModule,
+  override,
+  toJSON,
+  type FlakeInput,
+  type FlakeModule,
   getExe,
   member,
   mkAfter,
