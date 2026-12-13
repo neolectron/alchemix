@@ -5,10 +5,18 @@
 A proof of concept: a **Nix provider for [Alchemy](https://github.com/alchemy-run/alchemy)**
 (Infrastructure as Effects).
 
-Alchemy describes the graph across machines and services. Nix builds what
-each machine runs. Service resources don't touch machines directly. They
-contribute a NixOS module to their `compute` machine, and each machine is
-deployed as **one** system build and **one** atomic switch.
+Alchemy describes the graph across machines, users and services. Nix builds
+what each of them runs. Three kinds of target, all first class:
+
+| Resource | What it manages | Deployed as |
+|---|---|---|
+| `Nix.Machine` (`system: "x86_64-linux"`…) | a **NixOS** host | root, over SSH or locally |
+| `Nix.Machine` (`system: "aarch64-darwin"`…) | a **Mac** with **nix-darwin** | root, over SSH or locally (`sudo -n`) |
+| `Nix.Home` | one user's **home-manager** home, on any of the above or any Linux with Nix | that user, never root |
+
+Service resources don't touch targets directly. They contribute a module to
+their machine or home, and each target is deployed as **one** build and
+**one** atomic activation.
 
 ```ts
 const server = yield* Nix.Machine("server", { configuration: "vm/server.nix", ssh: { host, port: 2201, hostKey }, address: "192.168.77.10", signingKey });
@@ -16,33 +24,38 @@ const laptop = yield* Nix.Machine("laptop", { configuration: "vm/laptop.nix", ss
 
 const apiKey = yield* Alchemy.makeRandom("proxy-api-key", { bytes: 24 });
 const proxy  = yield* Nix.CLIProxyAPI("cliproxy", { compute: server, apiKey, port });
-yield* Nix.ClaudeCode("claude", { compute: laptop, inference: proxy.inference });
+const alice  = yield* Nix.Home("alice", { on: laptop, user: "alice" });
+yield* Nix.ClaudeCode("claude", { home: alice, inference: proxy.inference });
 ```
 
 `proxy.inference.url` is an Alchemy Output built from the server's address.
-The laptop's module consumes it, so Alchemy deploys the server first and
-redeploys the laptop when the proxy's port changes.
+Alice's home-manager module consumes it, so Alchemy deploys the server first
+and re-activates her home when the proxy's port changes.
 
-See [alchemy.run.ts](alchemy.run.ts).
+See [alchemy.run.ts](alchemy.run.ts) (two NixOS machines over SSH) and
+[darwin.run.ts](darwin.run.ts) (the same services on the Mac Alchemy runs on:
+nix-darwin for the system, home-manager for the current user).
 
 ```mermaid
 flowchart LR
   key[Alchemy.Random<br/>proxy-api-key] --> proxy
   subgraph server [Nix.Machine server]
-    proxy[CLIProxyAPI<br/>modules/cliproxyapi.nix]
+    proxy[CLIProxyAPI<br/>modules/nixos/cliproxyapi.nix]
   end
   subgraph laptop [Nix.Machine laptop]
-    claude[ClaudeCode<br/>modules/claude-code.nix]
+    subgraph alice [Nix.Home alice]
+      claude[ClaudeCode<br/>modules/home/claude-code.nix]
+    end
   end
   proxy -- "inference.url (Output)" --> claude
   key --> claude
-  server -. "1 build + 1 switch" .-> vmS[(NixOS over SSH)]
-  laptop -. "1 build + 1 switch" .-> vmL[(NixOS over SSH)]
+  server -. "1 build + 1 switch (root)" .-> vmS[(NixOS over SSH)]
+  alice -. "1 build + 1 activate (as alice)" .-> vmL[(home-manager over SSH)]
 ```
 
 ## Quickstart
 
-Needs Linux with KVM, Nix, Node ≥ 24.11.1 and pnpm.
+Linux with KVM, Nix, Node ≥ 24.11.1 and pnpm:
 
 ```sh
 pnpm install
@@ -54,12 +67,23 @@ pnpm run destroy --stage dev
 ./vm/down.sh
 ```
 
+On a Mac with Nix (and passwordless `sudo` for the system activation):
+
+```sh
+pnpm install
+pnpm run deploy --config darwin.run.ts --stage dev
+pnpm run destroy --config darwin.run.ts --stage dev
+```
+
 ## Typed `.nix` modules
 
-Each service is a plain NixOS module that declares its own options
-([modules/cliproxyapi.nix](modules/cliproxyapi.nix)):
+Each service is a plain module that declares its own options and its class
+([modules/nixos/cliproxyapi.nix](modules/nixos/cliproxyapi.nix),
+[modules/darwin/cliproxyapi.nix](modules/darwin/cliproxyapi.nix),
+[modules/home/claude-code.nix](modules/home/claude-code.nix)):
 
 ```nix
+_class = "nixos";   # or "darwin", or "homeManager"
 options.alchemix.cliproxy = {
   port       = lib.mkOption { type = lib.types.port; default = 8317; };
   apiKeyFile = lib.mkOption { type = lib.types.str; };
@@ -70,36 +94,53 @@ TypeScript imports the file directly, and the option types become the
 service's input types ([src/Services.ts](src/Services.ts)):
 
 ```ts
-import cliproxyapi from "../modules/cliproxyapi.nix";
+import cliproxyapi from "../modules/nixos/cliproxyapi.nix";
 
 compute.bind(id, nixModule(cliproxyapi, { alchemix: { cliproxy: { port, apiKeyFile: apiKey } } }));
 //                                                     port: "8317"  -> TS2322
 //                                                     no apiKeyFile -> TS2741
+home.bind(id, nixModule(cliproxyapi, …));                // NixOS module in a home -> TS2769
 ```
+
+The mapper also reads `_class`, so a home-manager module only binds to a
+`Nix.Home` and a NixOS/nix-darwin module only to a `Nix.Machine`. Nix would
+reject the mismatch too, but only at deploy time; here it's a type error.
 
 - **Types:** [nix-content-mapper/](nix-content-mapper) is a TypeScript 7.1
   content mapper. For each `.nix` file it runs `lib.evalModules` with the
   pinned nixpkgs and emits the option tree as a TS type (`port` → `number`,
-  `enum` → union, no default → required). It needs `tsc --runExternalCode`
+  `enum` → union, no default → required) plus the module's class. It needs `tsc --runExternalCode`
   (`pnpm typecheck`).
 - **Runtime:** [src/register.mjs](src/register.mjs) is a Node module hook
   that turns a `.nix` import into `{ kind, fileName }`. The `pnpm run deploy` /
   `plan` / `drift` / `destroy` scripts load it via `NODE_OPTIONS`
   (`pnpm run`, since `pnpm deploy` is a pnpm builtin).
-- **Secrets:** any `Redacted` value is written to a root-only file on the
-  machine (`/var/lib/alchemix/secrets/<service>/<option path>`), and the
-  option is set to that file's path. Secrets never land in `/nix/store`.
+- **Secrets:** any `Redacted` value is written to a private file, and the
+  option is set to that file's path: root-only under
+  `/var/lib/alchemix/secrets/` for machines, owned by the user under
+  `~/.local/state/alchemix/secrets/` for homes. Secrets never land in `/nix/store`.
 
-## How `Nix.Machine` works
+## How `Nix.Machine` and `Nix.Home` work
 
-[src/Machine.ts](src/Machine.ts) implements Alchemy's provider contract:
+[src/Machine.ts](src/Machine.ts) and [src/Home.ts](src/Home.ts) implement
+Alchemy's provider contract the same way, on top of a shared transport
+([src/target.ts](src/target.ts): SSH or local) and module plumbing
+([src/modules.ts](src/modules.ts)):
 
 | Hook        | What it does |
 |-------------|--------------|
 | `diff`      | Evaluates base configuration + bound modules to a derivation (no build) and compares it with the one last deployed. So editing the machine's base config or bumping nixpkgs plans an update, without `--force`. Machines that only consume this one's address stay `noop`. |
-| `reconcile` | Builds that derivation locally, writes secrets, and compares the result with `/run/current-system`. Same: no switch. Different: sign, copy, `switch-to-configuration switch`. |
-| `read`      | SSHes in and reports `readlink /run/current-system`. A rollback done on the machine shows up as drift. |
+| `reconcile` | Builds that derivation locally, writes secrets, and compares the result with what's active. Same: nothing to do. Different: sign, copy, activate. NixOS: `switch-to-configuration switch`. nix-darwin: `activate`. Home: the generation's `activate`, run as the user. |
+| `read`      | Reports what's active: `/run/current-system` for machines, the user's `home-manager` profile for homes. A rollback done on the target shows up as drift. |
 | `delete`    | Converges to the base configuration with no modules, and removes secrets. |
+
+Builds are evaluated against pinned sources that match each other:
+[nixpkgs](nix/nixpkgs.nix), [nix-darwin 26.11](nix/nix-darwin.nix) and
+[home-manager release-26.11](nix/home-manager.nix).
+
+**Local targets.** Omit `ssh` to deploy to the machine Alchemy runs on.
+System activation goes through `sudo -n`. A local `Nix.Home` must be deployed
+by its own user.
 
 **Pinned host keys.** `ssh.hostKey` is required. SSH runs with strict host
 key checking against that one key, so a deploy never talks to an impostor.
@@ -109,14 +150,17 @@ key checking against that one key, so a deploy never talks to an impostor.
 takes the matching `signingKey`, signs the closure into a local binary cache
 (`.alchemix/cache`), and copies from there. No `--no-check-sigs`.
 
-## End-to-end test
+## End-to-end tests
 
 ```sh
-pnpm test:e2e      # type tests + everything on fresh VMs
+pnpm test:e2e      # Linux: type tests + everything on fresh NixOS VMs
+pnpm test:darwin   # macOS: nix-darwin + home-manager on this Mac (needs sudo)
 ```
 
-CI runs the same suite on GitHub Actions (KVM runner):
-[.github/workflows/ci.yml](.github/workflows/ci.yml).
+CI runs both on GitHub Actions ([ci.yml](.github/workflows/ci.yml)): the VM
+suite on an Ubuntu runner with KVM, the darwin suite on a `macos-15` runner.
+
+### Linux: two NixOS VMs
 
 It boots two throwaway NixOS VMs with QEMU/KVM ([vm/](vm)). Each VM has its
 own Nix store and SSH, and the two share a private `192.168.77.0/24` link
@@ -125,27 +169,45 @@ Then it runs the real `alchemy` CLI against them:
 
 | Test | Proves |
 |------|--------|
-| types (`pnpm test`) | The project typechecks against its `.nix` modules; [test/types/bad.ts](test/types/bad.ts) fails with exactly its 3 mistakes; without `--runExternalCode` the import doesn't typecheck. |
-| create | The server switches first (the laptop needs its address), then the laptop.  CLIProxyAPI is active on the server. The laptop's config holds the server's URL. Curl from the laptop: 401 without the key, 200 with it. `claude --version` works. |
-| secrets | Same key on both machines. Not found anywhere in either system closure. |
-| signatures | Deployed systems carry the `alchemix-1` signature. Copying an unsigned path to a machine is refused ("lacks a signature by a trusted key"). |
+| types (`pnpm test`) | The project typechecks against its `.nix` modules; [test/types/bad.ts](test/types/bad.ts) fails with exactly its 5 mistakes (wrong type, missing option, typo, home-manager module on a machine, NixOS module in a home); without `--runExternalCode` the import doesn't typecheck. |
+| create | The server switches first, then alice's home activates (it needs the server's address), deployed as alice over SSH. Her config holds the server's URL. Curl as alice: 401 without the key, 200 with it. `claude --version` works for alice, and `claude` is not installed system-wide. |
+| secrets | Same key on the server and in alice's home (owned by alice, mode 600). Not found in either system closure nor in her generation. |
+| signatures | Deployed systems and alice's generation carry the `alchemix-1` signature. Copying an unsigned path to a machine is refused ("lacks a signature by a trusted key"). |
 | no-op | Unchanged stack: `Done: 0 succeeded`, no new system generation. |
 | same build hash | `deploy --force`: builds, finds the same toplevel, does not switch, service not restarted. |
-| update | `PROXY_PORT=8318`: both machines switch (in parallel: the new URL is known at plan time). New port answers 200, old port is closed. |
-| base change | Editing `vm/server.nix` (not an Alchemy input) plans `[server] update`, `[laptop] noop`, and switches the server. Reverting switches it back. |
+| update | `PROXY_PORT=8318`: the server switches and alice's home re-activates; the laptop's system stays `noop`. New port answers 200, old port is closed. |
+| base change | Editing `vm/server.nix` (not an Alchemy input) plans `[server] update`, `[alice] noop`, and switches the server. Reverting switches it back. |
 | drift | Manual rollback on the server → `alchemy drift` reports `[server] update` (exit 2) and changes nothing → `drift --repair` switches back, proxy answers again. |
+| home drift | Alice activates her previous generation herself → `alchemy drift` reports `[alice] update` only → `drift --repair` re-activates hers. |
 | host key | Pinning the wrong host key: `deploy --force` fails with "cannot reach … Host key verification failed" and changes nothing. Back to the right key, deploying works and switches nothing. |
-| remove a service | Dropping `ClaudeCode` from the stack: `[laptop/claude] unbind`, the laptop switches without it, its secret is deleted, the server is untouched. |
-| destroy | Both machines back on their booted base system. Service unit gone, secrets removed, `claude` gone. |
+| remove a service | Dropping `ClaudeCode` from the stack: `[alice/claude] unbind`, alice's home re-activates without it, her secret is deleted, both machines `noop`. |
+| destroy | Both machines back on their booted base system, alice's home back to an empty generation. Service unit gone, secrets removed, `claude` gone. |
 
-Last local run: **14/14 passed** (11 e2e on fresh VMs + 3 type tests) in 183 s.
+Last local run: **15/15 passed** (12 e2e on fresh VMs + 3 type tests).
+
+### macOS: nix-darwin + home-manager on the runner
+
+[test/darwin.test.ts](test/darwin.test.ts) deploys [darwin.run.ts](darwin.run.ts)
+locally, starting from a Mac that has never run nix-darwin:
+
+| Test | Proves |
+|------|--------|
+| create | nix-darwin activates; CLIProxyAPI runs as the launchd daemon `org.nixos.cliproxyapi`; the runner user's home-manager home gets Claude Code and the URL; curl: 401 / 200; the secret is the user's, mode 600. |
+| no-op | Unchanged stack: `Done: 0 succeeded`. |
+| update | New port: the Mac switches and the home re-activates; the new port answers. |
+| drift | `darwin-rebuild`-style rollback of the system profile → `drift` reports `[mac] update` → `--repair` switches back. |
+| remove a service | `[me/claude] unbind`: the home loses Claude Code and its secret; `[mac] noop`. |
+| destroy | The launchd daemon is gone and system secrets are removed. |
 
 ## Not proven / limits
 
 - **TypeScript 7.1 is an RC**, and content mappers need `--runExternalCode`. Editor support (VS Code) is untested. The mapper only maps option names back to the `.nix` file, and unknown Nix types become `unknown`.
 - **The `.nix` import needs the Node hook** (`NODE_OPTIONS`). Alchemy has no config to register it itself.
 - **Option values are the whole option tree** (`{ alchemix: { cliproxy: … } }`), and one module file can be bound once per machine.
-- **Only NixOS over SSH as root.** No nix-darwin (can't be tested on this host), no home-manager, no non-root deploy.
+- **Machines deploy as root** (SSH as root, or local `sudo -n`). Homes deploy as their user. No `--use-remote-sudo` style deploy for machines.
+- **nix-darwin over SSH** shares the code path with NixOS over SSH but only local nix-darwin is tested (CI has no second Mac).
+- **Home-manager as a NixOS/nix-darwin module** (`home-manager.users.*`) isn't used: `Nix.Home` is standalone home-manager, so a user's home can change without touching the system.
+- **The `_class` check reads the module text** (`_class = "…";`); a class computed some other way is seen as "any".
 - **Builds run locally.** No remote builders. The signing cache under `.alchemix/cache` holds full closures (≈600 MB here).
 - **Plans evaluate Nix**, so `alchemy plan` takes a few seconds per machine.
 - **Accounts/logins** (`Claude.Account` from the tweet) aren't implemented. Here the "account" is a random API key.
