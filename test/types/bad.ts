@@ -29,3 +29,31 @@ home.bind("proxy", os);
 // The right pairings are fine.
 machine.bind("proxy", os);
 home.bind("claude", hm);
+
+// ---- Configs written in TypeScript (generated/home.ts, packages.ts) ----
+import { flakes, pkgs, type HomeConfig } from "../../src/index.ts";
+import type { PackageName } from "../../generated/packages.ts";
+
+// A package that isn't in nixpkgs.
+export const p1: HomeConfig = { home: { packages: [pkgs.ezaa] } };
+
+// A package name string that isn't in nixpkgs.
+export const p2: PackageName[] = ["eza", "not-a-package"];
+
+// keyMode is `enum [ "emacs" "vi" ]` in home-manager.
+export const p3: HomeConfig = { programs: { tmux: { enable: true, keyMode: "emacsx" } } };
+
+// historyLimit is a positive int.
+export const p4: HomeConfig = { programs: { tmux: { historyLimit: "lots" } } };
+
+// A misspelled program.
+export const p5: HomeConfig = { programs: { tmuxx: { enable: true } } };
+
+// A flake input's package that doesn't exist.
+export const p6: HomeConfig = { home: { packages: [flakes.zerofetch.nope] } };
+
+// The right ones are fine.
+export const ok: HomeConfig = {
+  home: { packages: [pkgs.eza, flakes.zerofetch.default] },
+  programs: { tmux: { enable: true, keyMode: "vi", historyLimit: 50000 } },
+};

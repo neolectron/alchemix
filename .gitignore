@@ -4,3 +4,5 @@ node_modules/
 result*
 *.qcow2
 *.pid
+generated/*
+!generated/flakes.lock.json

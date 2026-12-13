@@ -1,0 +1,9 @@
+{
+  "zerofetch": {
+    "ref": "github:peachey2k2/0fetch",
+    "url": "github:peachey2k2/0fetch/780382918d4c470bb9256312f725e1099d4cc5d8?narHash=sha256-K5QOFeBYxRC/ksSIcyQZZgZJfHt2vvCCYm/HPiIGY4Y%3D",
+    "packages": [
+      "default"
+    ]
+  }
+}

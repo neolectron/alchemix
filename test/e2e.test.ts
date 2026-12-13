@@ -135,6 +135,24 @@ describe.skipIf(!linux)("Nix.Machine + Nix.Home on two NixOS VMs", () => {
     expect(ssh(LAPTOP, "command -v claude || echo none")).toBe("none");
   });
 
+  test("TypeScript-only config: alice's shell setup, packages and custom derivations, no .nix file", () => {
+    // features/terminal.ts: home-manager options typed from generated/home.ts.
+    const tmux = asAlice("cat ~/.config/tmux/tmux.conf");
+    expect(tmux).toMatch(/mode-keys\s+vi/);
+    expect(tmux).toMatch(/history-limit\s+50000/);
+    expect(tmux).toContain("set -g renumber-windows on");
+    expect(asAlice("grep -c 'alias -- ll=' ~/.zshrc")).toBe("1");
+    expect(asAlice("grep -c 0fetch ~/.zshrc")).toBe("1"); // mkOrder + getExe of a flake package
+    expect(asAlice("cat ~/.config/starship.toml")).toContain("truncation_length = 3");
+    // Packages: nixpkgs by name ("jq", "ripgrep"), pkgs.eza, a locked flake input.
+    for (const bin of ["jq", "rg", "eza", "7z", "tmux", "starship", "zoxide", "fzf", "0fetch"]) {
+      expect(asAlice(`command -v ${bin}`)).toContain("/");
+    }
+    // Derivations written in TypeScript (features/packages.ts).
+    expect(asAlice("greet")).toBe("hello from a TypeScript derivation");
+    expect(asAlice("mkdir -p /tmp/t/a/b && cd /tmp/t && ls-tree 2")).toMatch(/a\n.*b/s);
+  });
+
   test("the API key reaches both machines but never the Nix store", () => {
     const key = ssh(SERVER, "cat /var/lib/alchemix/secrets/cliproxy/alchemix.cliproxy.apiKeyFile");
     expect(key).toHaveLength(48);

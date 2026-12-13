@@ -6,9 +6,13 @@ import * as Provider from "alchemy/Provider";
 import { Resource } from "alchemy/Resource";
 import * as Effect from "effect/Effect";
 import { NixError } from "./exec.ts";
+import type { HomeConfig } from "../generated/home.ts";
+import type { PackageName } from "../generated/packages.ts";
 import type { Machine } from "./Machine.ts";
+import { type Package, pkg } from "./nix.ts";
 import {
   evaluate,
+  inlineModules,
   type Module,
   modulesOf,
   type NixModuleBinding,
@@ -47,6 +51,10 @@ export interface HomeProps {
   signingKey?: string;
   /** Orders the home after its machine, which creates the user. */
   after?: string;
+  /** home-manager config written in TypeScript, typed from home-manager's own options. */
+  config?: HomeConfig;
+  /** Packages for `home.packages`: nixpkgs names or package refs. */
+  packages?: Array<PackageName | Package>;
 }
 
 export interface HomeAttributes {
@@ -78,6 +86,10 @@ type HomeOptions = {
   user: string;
   homeDirectory?: string;
   configuration?: string;
+  /** home-manager config written in TypeScript: `programs.tmux.enable`, … all typed. */
+  config?: HomeConfig;
+  /** Packages for `home.packages`: `"eza"` (any nixpkgs name) or `pkgs.eza` / `flakes.x.default`. */
+  packages?: Array<PackageName | Package>;
 } & (
   | {
       /** The machine the user lives on: its SSH access, system and signing key are reused. */
@@ -97,13 +109,16 @@ type HomeOptions = {
  * machine with Nix (`ssh`, or this machine when omitted).
  */
 export const Home = (id: string, options: HomeOptions) => {
-  const { user, homeDirectory, configuration } = options;
+  const { user, homeDirectory, configuration, config } = options;
+  const packages = options.packages?.map((p) => (typeof p === "string" ? pkg(p) : p));
   if ("on" in options) {
     const machine = options.on.Props;
     return HomeResource(id, {
       user,
       homeDirectory,
       configuration,
+      config,
+      packages,
       system: machine.system ?? localSystem(),
       ssh: machine.ssh && { ...machine.ssh, user },
       signingKey: machine.signingKey,
@@ -115,6 +130,8 @@ export const Home = (id: string, options: HomeOptions) => {
     user,
     homeDirectory,
     configuration,
+    config,
+    packages,
     system: options.system ?? localSystem(),
     ssh: options.ssh && { ...options.ssh, user },
     signingKey: options.signingKey,
@@ -137,8 +154,9 @@ const profile = (props: HomeProps) => `${homeDirectoryOf(props)}/.local/state/ni
 const currentGeneration = (t: Target, props: HomeProps) =>
   exec(t, `readlink -f ${profile(props)} || true`).pipe(Effect.map((s) => s.trim()));
 
-const evaluateHome = (dir: string, props: HomeProps, modules: Module[]) =>
-  evaluate(
+const evaluateHome = (dir: string, props: HomeProps, bound: Module[]) => {
+  const modules = [...inlineModules(props.config, props.packages, ["home", "packages"]), ...bound];
+  return evaluate(
     dir,
     "home.nix",
     {
@@ -151,6 +169,7 @@ const evaluateHome = (dir: string, props: HomeProps, modules: Module[]) =>
     modules,
     secretsDir(props),
   );
+};
 
 /** Local deploys run as the current user: it must be the home's user. */
 const checkLocalUser = (props: HomeProps) =>
@@ -173,7 +192,10 @@ const converge = (
     yield* checkLocalUser(props);
     const drvPath = yield* evaluateHome(path.join(ROOT, ".alchemix", "build", id), props, modules);
     const generation = yield* realise(drvPath);
-    yield* writeSecrets(props.ssh, secretsDir(props), modules);
+    yield* writeSecrets(props.ssh, secretsDir(props), [
+      ...inlineModules(props.config, props.packages, ["home", "packages"]),
+      ...modules,
+    ]);
     const current = yield* currentGeneration(props.ssh, props);
     if (current === generation) {
       yield* note(`unchanged: ${short(generation)} is already active for ${props.user}`);

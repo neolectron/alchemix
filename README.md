@@ -59,6 +59,7 @@ Linux with KVM, Nix, Node ≥ 24.11.1 and pnpm:
 
 ```sh
 pnpm install
+pnpm gen             # generate Nix types (~100 s once, cached)
 pnpm test            # type tests, no VMs (~2 s)
 ./vm/up.sh           # boot the two test VMs
 pnpm run deploy --stage dev
@@ -71,9 +72,89 @@ On a Mac with Nix (and passwordless `sudo` for the system activation):
 
 ```sh
 pnpm install
+pnpm gen             # generate Nix types (~100 s once, cached)
 pnpm run deploy --config darwin.run.ts --stage dev
 pnpm run destroy --config darwin.run.ts --stage dev
 ```
+
+## No `.nix` files: typed Nix in TypeScript
+
+A home or a machine can be written entirely in TypeScript. Keys, values and
+packages are typed from the pinned sources themselves, so the editor
+completes them and `tsc` rejects mistakes
+([features/terminal.ts](features/terminal.ts) ports the home-manager half of
+`neolectron/nixfiles`' `modules/dev/terminal.nix`):
+
+```ts
+import { flakes, getExe, mkDefault, mkOrder, nix, pkgs, type HomeConfig } from "../src/index.ts";
+
+export const terminal = (home: string): HomeConfig => ({
+  home: { packages: [flakes.zerofetch.default, pkgs.eza, pkgs.p7zip, greet] },
+  programs: {
+    tmux: { enable: true, keyMode: mkDefault("vi"), historyLimit: mkDefault(50000) },
+    zsh: {
+      enable: true,
+      initContent: mkOrder(1500, nix`if [[ -o interactive ]]; then ${getExe(flakes.zerofetch.default)}; fi\n`),
+    },
+  },
+});
+
+yield* Nix.Home("alice", { on: laptop, user: "alice", config: terminal("/home/alice"), packages: ["jq", "ripgrep"] });
+```
+
+| You type | You get |
+|---|---|
+| `pkgs.` | all 25,134 nixpkgs packages (and 307 sets); hover shows description and version |
+| `"ripgrep"` in `packages` | a `PackageName` union: a typo is an error |
+| `programs.tmux.` | home-manager's 4,141 options (NixOS: 17,216, nix-darwin: 764), descriptions on hover |
+| `keyMode: "` | `"emacs" \| "vi"` (enums become unions) |
+| `flakes.zerofetch.` | the packages that flake exports, locked in [generated/flakes.lock.json](generated/flakes.lock.json) |
+| `mkDerivation({ pname, version, src, buildPhase, … })` | a custom package built by stdenv ([features/packages.ts](features/packages.ts)) |
+
+How it works:
+
+- **Generator** ([gen/generate.mjs](gen/generate.mjs), `pnpm gen`) evaluates the
+  pinned nixpkgs, home-manager and nix-darwin once (≈100 s cold, cached per
+  pin) and writes `generated/*.ts`. Flake inputs go in
+  [gen/flakes.json](gen/flakes.json); `pnpm gen flakes --update` re-locks them.
+- **Runtime:** `pkgs.x` is a proxy returning `{ __nix: "pkgs.x" }`; `mkForce`,
+  `mkDefault`, `mkOrder`, `getExe`, `` nix`…` ``, `raw("…")` are plain data too,
+  so they travel through Alchemy props, state and diffs.
+  [src/nix.ts](src/nix.ts) renders the config to a module, which the
+  provider imports next to the base configuration. Same `drvPath` diff,
+  drift and signing as file modules.
+- **Cost:** `tsc` on the whole project with the generated types (≈25 MB, mostly
+  NixOS) takes ≈1.5 s and 400 MB. `pkgs.` completion over LSP answers in
+  under a second.
+
+Proven by tests: [test/types.test.ts](test/types.test.ts) (11 expected
+errors, incl. `pkgs.ezaa` → "Did you mean 'eza'?"),
+[test/completion.test.ts](test/completion.test.ts) (drives the real
+`tsc --lsp`: `pkgs.` completion, tmux options, enum values, hover), and the
+e2e test "TypeScript-only config", which deploys the port to alice on the VM
+and checks the tmux/zsh/starship files, every binary including `0fetch`
+from the flake, and the two TS-built packages.
+
+**A bug the port found in nixfiles:** `programs.zsh.shellAliases = lib.mkDefault {…}`
+never applies. home-manager sets `programs.zsh.shellAliases = home.shellAliases`
+at normal priority, which beats `mkDefault`, so `ll`/`la` are empty. Types
+can't catch priority conflicts; the e2e test did.
+
+### Notes from executor and typenix
+
+- [executor](https://github.com/UsefulSoftwareCo/executor) uses Alchemy only
+  for its hosted cloud (Cloudflare, Neon, GitHub, PostHog, Sentry…) plus a few
+  custom providers written exactly like `Nix.Machine` (`Resource` +
+  `Provider.succeed` with `reconcile`/`read`/`delete`). The `OS.Machine` /
+  `Claude.Account` stack in the screenshot isn't in the repo. "Accounts" in
+  executor are an app feature (stored API keys / OAuth), not Alchemy resources.
+- [typenix](https://github.com/ryanrasti/typenix) takes the other road: a tsgo
+  fork that type-checks `.nix` files themselves. It fits keeping
+  existing `.nix` files; alchemix removes them. Borrowed from it: typed
+  `mkDerivation` attributes and package metadata on hover.
+- **No Alchemy change is needed.** Everything is a regular provider. The only
+  friction is the Node hook for importing `.nix` files (`NODE_OPTIONS`),
+  which a TypeScript-only config doesn't need at all.
 
 ## Typed `.nix` modules
 
@@ -183,7 +264,7 @@ Then it runs the real `alchemy` CLI against them:
 | remove a service | Dropping `ClaudeCode` from the stack: `[alice/claude] unbind`, alice's home re-activates without it, her secret is deleted, both machines `noop`. |
 | destroy | Both machines back on their booted base system, alice's home back to an empty generation. Service unit gone, secrets removed, `claude` gone. |
 
-Last local run: **15/15 passed** (12 e2e on fresh VMs + 3 type tests).
+Last local run: **20/20 passed** (13 e2e on fresh VMs, 3 type tests, 4 LSP tests).
 
 ### macOS: nix-darwin + home-manager on the runner
 
@@ -207,6 +288,8 @@ locally, starting from a Mac that has never run nix-darwin:
 - **Machines deploy as root** (SSH as root, or local `sudo -n`). Homes deploy as their user. No `--use-remote-sudo` style deploy for machines.
 - **nix-darwin over SSH** shares the code path with NixOS over SSH but only local nix-darwin is tested (CI has no second Mac).
 - **Home-manager as a NixOS/nix-darwin module** (`home-manager.users.*`) isn't used: `Nix.Home` is standalone home-manager, so a user's home can change without touching the system.
+- **Option types are as good as their declarations:** `types.anything`, `raw`, `functionTo` become `unknown`; `mkMerge`/`mkIf` across features aren't modelled; `strMatching` is a plain string. Priorities (`mkDefault` losing to a normal definition) are invisible to types.
+- **Types follow one pinned nixpkgs/home-manager**, not each flake's own inputs; overlays (`pkgs._0fetch`) aren't typed: use `flakes.x.y` instead.
 - **The `_class` check reads the module text** (`_class = "…";`); a class computed some other way is seen as "any".
 - **Builds run locally.** No remote builders. The signing cache under `.alchemix/cache` holds full closures (≈600 MB here).
 - **Plans evaluate Nix**, so `alchemy plan` takes a few seconds per machine.

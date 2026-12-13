@@ -3,8 +3,13 @@ import { isResolved } from "alchemy/Diff";
 import * as Provider from "alchemy/Provider";
 import { Resource } from "alchemy/Resource";
 import * as Effect from "effect/Effect";
+import type { DarwinConfig } from "../generated/darwin.ts";
+import type { NixosConfig } from "../generated/nixos.ts";
+import type { PackageName } from "../generated/packages.ts";
+import { type Package, pkg } from "./nix.ts";
 import {
   evaluate,
+  inlineModules,
   type Module,
   modulesOf,
   type NixModuleBinding,
@@ -60,6 +65,13 @@ export interface MachineProps {
    * accepts paths signed by a key it trusts (`nix.settings.trusted-public-keys`).
    */
   signingKey?: string;
+  /**
+   * System config written in TypeScript. Use {@link NixOS} or {@link Darwin}
+   * to have it typed against NixOS's or nix-darwin's own options.
+   */
+  config?: NixosConfig | DarwinConfig;
+  /** Packages for `environment.systemPackages`: nixpkgs names or package refs. */
+  packages?: Array<PackageName | Package>;
 }
 
 export interface MachineAttributes {
@@ -100,8 +112,16 @@ const systemOf = (props: MachineProps) => props.system ?? localSystem();
 export const currentSystem = (t: Target) =>
   exec(t, "readlink /run/current-system || true").pipe(Effect.map((s) => s.trim()));
 
-const evaluateMachine = (dir: string, props: MachineProps, modules: Module[]) => {
+const ownModules = (props: MachineProps) =>
+  inlineModules(
+    props.config,
+    props.packages?.map((p) => (typeof p === "string" ? pkg(p) : p)),
+    ["environment", "systemPackages"],
+  );
+
+const evaluateMachine = (dir: string, props: MachineProps, bound: Module[]) => {
   const system = systemOf(props);
+  const modules = [...ownModules(props), ...bound];
   return evaluate(
     dir,
     isDarwin(system) ? "darwin.nix" : "nixos.nix",
@@ -138,7 +158,7 @@ const converge = (
   Effect.gen(function* () {
     const drvPath = yield* evaluateMachine(path.join(ROOT, ".alchemix", "build", id), props, modules);
     const toplevel = yield* realise(drvPath);
-    yield* writeSecrets(props.ssh, SECRETS_DIR, modules, { root: true });
+    yield* writeSecrets(props.ssh, SECRETS_DIR, [...ownModules(props), ...modules], { root: true });
     const current = yield* currentSystem(props.ssh);
     if (current === toplevel) {
       yield* note(`unchanged: ${short(toplevel)} is already active, nothing to switch`);
@@ -151,6 +171,20 @@ const converge = (
   });
 
 const addressOf = (props: MachineProps) => props.address ?? props.ssh?.host ?? "127.0.0.1";
+
+type MachineOptions<C> = Omit<MachineProps, "config" | "system"> & { config?: C };
+
+/** A NixOS machine whose `config` is typed against NixOS's options. */
+export const NixOS = (
+  id: string,
+  props: MachineOptions<NixosConfig> & { system?: "x86_64-linux" | "aarch64-linux" },
+) => Machine(id, { ...props, system: props.system ?? "x86_64-linux" });
+
+/** A Mac whose `config` is typed against nix-darwin's options. */
+export const Darwin = (
+  id: string,
+  props: MachineOptions<DarwinConfig> & { system?: "aarch64-darwin" | "x86_64-darwin" },
+) => Machine(id, { ...props, system: props.system ?? "aarch64-darwin" });
 
 export const MachineProvider = () =>
   Provider.succeed(Machine, {

@@ -6,6 +6,7 @@ import type { Output } from "alchemy/Output";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
 import { run } from "./exec.ts";
+import { renderModule } from "./nix.ts";
 import { exec, ROOT, shellQuote, type Target } from "./target.ts";
 
 /** The module systems alchemix deploys: NixOS, nix-darwin, home-manager. */
@@ -77,9 +78,27 @@ export const nixModule = <O, C extends ModuleClass = never>(
 export const modulesOf = (bindings: ReadonlyArray<{ sid: string; data: NixModuleBinding }>) =>
   [...new Map(bindings.map((b) => [b.sid, b.data])).entries()]
     .sort(([a], [b]) => a.localeCompare(b))
-    .map(([sid, data]) => ({ sid, ...data }));
+    .map(([sid, data]): Module => ({ sid, ...data }));
 
-export type Module = ReturnType<typeof modulesOf>[number];
+/**
+ * A module to evaluate: a `.nix` file set with `values` (from a binding), or
+ * `inline`, a config written in TypeScript and rendered to Nix.
+ */
+export type Module = { sid: string; values: unknown } & (
+  | { file: string; sha256: string; inline?: undefined }
+  | { inline: true; file?: undefined }
+);
+
+/** The target's own TypeScript config (and `packages`) as inline modules. */
+export const inlineModules = (config: unknown, packages: unknown[] | undefined, packagesAt: string[]) => {
+  const out: Module[] = [];
+  if (config !== undefined) out.push({ sid: "_config", inline: true, values: config });
+  if (packages?.length) {
+    const tree = packagesAt.reduceRight<unknown>((acc, k) => ({ [k]: acc }), packages);
+    out.push({ sid: "_packages", inline: true, values: tree });
+  }
+  return out;
+};
 
 /**
  * Splits a module's values into plain config (each secret replaced by the
@@ -120,15 +139,15 @@ export const evaluate = (
       fs.rmSync(dir, { recursive: true, force: true });
       fs.mkdirSync(dir, { recursive: true });
       for (const m of modules) {
-        fs.writeFileSync(
-          path.join(dir, `${m.sid}.json`),
-          JSON.stringify(splitSecrets(secretsDir, m.sid, m.values).config, null, 2),
-        );
+        const config = splitSecrets(secretsDir, m.sid, m.values).config;
+        if (m.inline) fs.writeFileSync(path.join(dir, `${m.sid}.nix`), renderModule(config));
+        else fs.writeFileSync(path.join(dir, `${m.sid}.json`), JSON.stringify(config, null, 2));
       }
       const imports = modules
-        .map(
-          (m) =>
-            `    { imports = [ ${JSON.stringify(m.file)} ]; config = builtins.fromJSON (builtins.readFile ./${m.sid}.json); }`,
+        .map((m) =>
+          m.inline
+            ? `    ./${m.sid}.nix`
+            : `    { imports = [ ${JSON.stringify(m.file)} ]; config = builtins.fromJSON (builtins.readFile ./${m.sid}.json); }`,
         )
         .join("\n");
       const attrs = Object.entries(args)
@@ -147,7 +166,13 @@ ${imports}
 `,
       );
     });
-    const out = yield* run("nix-instantiate", [path.join(dir, "entry.nix"), "--quiet"]);
+    // Flakes: TypeScript configs may use `flakes.<input>.<package>` (builtins.getFlake).
+    const out = yield* run("nix-instantiate", [
+      "--extra-experimental-features",
+      "nix-command flakes",
+      path.join(dir, "entry.nix"),
+      "--quiet",
+    ]);
     return out.trim().split("\n").at(-1)!;
   });
 

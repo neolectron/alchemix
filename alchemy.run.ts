@@ -3,6 +3,7 @@ import * as Alchemy from "alchemy";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import { terminal } from "./features/terminal.ts";
 import * as Nix from "./src/index.ts";
 
 const ssh = { host: "127.0.0.1", identityFile: ".alchemix/ssh/id_ed25519" };
@@ -37,7 +38,15 @@ export default Alchemy.Stack(
 
     const proxy = yield* Nix.CLIProxyAPI("cliproxy", { compute: server, apiKey, port });
     // Alice's own home-manager config on the laptop, deployed as alice.
-    const alice = yield* Nix.Home("alice", { on: laptop, user: "alice" });
+    // Her shell setup, written in TypeScript (no .nix file): typed options,
+    // nixpkgs packages by name, and a package from a locked flake.
+    const withTerminal = yield* Config.Boolean("WITH_TERMINAL").pipe(Config.withDefault(true));
+    const alice = yield* Nix.Home("alice", {
+      on: laptop,
+      user: "alice",
+      config: withTerminal ? terminal("/home/alice") : undefined,
+      packages: withTerminal ? ["jq", "ripgrep"] : undefined,
+    });
     if (withClaude) {
       yield* Nix.ClaudeCode("claude", { home: alice, inference: proxy.inference });
     }
