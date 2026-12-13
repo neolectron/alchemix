@@ -5,6 +5,7 @@ import * as Layer from "effect/Layer";
 import * as Nix from "./src/index.ts";
 
 const ssh = { host: "127.0.0.1", identityFile: ".alchemix/ssh/id_ed25519" };
+const signingKey = ".alchemix/nix/signing.sec";
 
 export default Alchemy.Stack(
   "Alchemix",
@@ -17,10 +18,12 @@ export default Alchemy.Stack(
       configuration: "vm/server.nix",
       ssh: { ...ssh, port: 2201 },
       address: "192.168.77.10",
+      signingKey,
     });
     const laptop = yield* Nix.Machine("laptop", {
       configuration: "vm/laptop.nix",
       ssh: { ...ssh, port: 2202 },
+      signingKey,
     });
 
     const apiKey = yield* Alchemy.makeRandom("proxy-api-key", { bytes: 24 });

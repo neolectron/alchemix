@@ -33,6 +33,9 @@ const sh = (
   return r.stdout;
 };
 
+const SSH_OPTS = (port: number) =>
+  `-p ${port} -i .alchemix/ssh/id_ed25519 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR`;
+
 const ssh = (port: number, command: string) =>
   sh("ssh", [
     "-n",
@@ -51,7 +54,10 @@ const ssh = (port: number, command: string) =>
   ]).trim();
 
 const alchemy = (args: string[], env: Record<string, string> = {}, ok = [0]) => {
-  const out = sh("npx", ["alchemy", ...args, "--no-input", "--stage", STAGE], env, ok);
+  const out = sh("npx", ["alchemy", ...args, "--no-input", "--stage", STAGE], {
+    NODE_OPTIONS: "--import ./src/register.mjs",
+    ...env,
+  }, ok);
   fs.appendFileSync(path.join(ROOT, ".alchemix", "e2e.log"), `$ alchemy ${args.join(" ")}\n${out}\n`);
   return out;
 };
@@ -68,7 +74,7 @@ const generations = (port: number) =>
 const proxyStatus = (port: number, withKey: boolean) =>
   ssh(
     LAPTOP,
-    `curl -s -m 5 -o /dev/null -w '%{http_code}' ${withKey ? `-H "Authorization: Bearer $(cat /var/lib/alchemix/secrets/claude/apiKey)"` : ""} http://192.168.77.10:${port}/v1/models || true`,
+    `curl -s -m 5 -o /dev/null -w '%{http_code}' ${withKey ? `-H "Authorization: Bearer $(cat /var/lib/alchemix/secrets/claude/alchemix.claudeCode.apiKeyFile)"` : ""} http://192.168.77.10:${port}/v1/models || true`,
   );
 /** Waits for a freshly (re)started proxy to listen on `port`. */
 const waitForProxy = (port: number) =>
@@ -96,6 +102,9 @@ describe("Nix.Machine", () => {
     const out = deploy();
     server = toplevelOf(out, "server");
     laptop = toplevelOf(out, "laptop");
+    // The laptop needs the server's address, unknown before the server
+    // exists, so it only starts once the server has switched.
+    expect(out.indexOf("[server] switching")).toBeLessThan(out.indexOf("[laptop] creating"));
 
     expect(current(SERVER)).toBe(server);
     expect(current(LAPTOP)).toBe(laptop);
@@ -111,9 +120,9 @@ describe("Nix.Machine", () => {
   });
 
   test("the API key reaches both machines but never the Nix store", () => {
-    const key = ssh(SERVER, "cat /var/lib/alchemix/secrets/cliproxy/apiKey");
+    const key = ssh(SERVER, "cat /var/lib/alchemix/secrets/cliproxy/alchemix.cliproxy.apiKeyFile");
     expect(key).toHaveLength(48);
-    expect(ssh(LAPTOP, "cat /var/lib/alchemix/secrets/claude/apiKey")).toBe(key);
+    expect(ssh(LAPTOP, "cat /var/lib/alchemix/secrets/claude/alchemix.claudeCode.apiKeyFile")).toBe(key);
     for (const [port, top] of [
       [SERVER, server],
       [LAPTOP, laptop],
@@ -124,6 +133,23 @@ describe("Nix.Machine", () => {
       );
       expect(hits).toBe("");
     }
+  });
+
+  test("signatures: deployed paths carry the deployer's signature; unsigned paths are refused", () => {
+    expect(ssh(SERVER, `nix path-info --sigs ${server}`)).toMatch(/\talchemix-1:/);
+    expect(ssh(LAPTOP, `nix path-info --sigs ${laptop}`)).toMatch(/\talchemix-1:/);
+    const unsigned = sh("nix-build", [
+      "--no-out-link",
+      "-E",
+      `(import (import ./nix/nixpkgs.nix) {}).runCommand "unsigned-${Date.now()}" {} "echo > $out"`,
+    ]).trim();
+    const refused = spawnSync("nix", ["copy", "--to", "ssh-ng://root@127.0.0.1", unsigned], {
+      cwd: ROOT,
+      encoding: "utf8",
+      env: { ...process.env, NIX_SSHOPTS: SSH_OPTS(SERVER) },
+    });
+    expect(refused.status).not.toBe(0);
+    expect(refused.stderr).toContain("lacks a signature by a trusted key");
   });
 
   test("no-op: an unchanged stack plans nothing and touches nothing", () => {
@@ -148,7 +174,8 @@ describe("Nix.Machine", () => {
     const out = deploy([], { PROXY_PORT: "8318" });
     expect(out).toMatch(/\[server\] switching/);
     expect(out).toMatch(/\[laptop\] switching/);
-    expect(out.indexOf("[server] updated")).toBeLessThan(out.indexOf("[laptop] updating"));
+    // The server's address is stable and the port is known at plan time, so
+    // the laptop's input is resolved up front and both deploy in parallel.
     server = toplevelOf(out, "server");
     laptop = toplevelOf(out, "laptop");
     expect(current(SERVER)).toBe(server);
@@ -159,6 +186,28 @@ describe("Nix.Machine", () => {
     waitForProxy(8318);
     expect(proxyStatus(8318, true)).toBe("200");
     expect(proxyStatus(8317, true)).toBe("000");
+  });
+
+  test("base change: editing the machine's own configuration plans an update without --force", () => {
+    const file = path.join(ROOT, "vm", "server.nix");
+    const original = fs.readFileSync(file, "utf8");
+    try {
+      fs.writeFileSync(
+        file,
+        `{ imports = [ (${original.trim()}) ]; environment.etc."alchemix-base".text = "v2"; }\n`,
+      );
+      const out = deploy([], { PROXY_PORT: "8318" });
+      expect(out).toMatch(/\[server\] update/);
+      expect(out).toMatch(/\[laptop\] noop/); // its input, the server's address, did not change
+      expect(out).toMatch(/\[server\] switching/);
+      expect(ssh(SERVER, "cat /etc/alchemix-base")).toBe("v2");
+    } finally {
+      fs.writeFileSync(file, original);
+    }
+    const reverted = deploy([], { PROXY_PORT: "8318" });
+    expect(reverted).toMatch(/\[server\] switching/);
+    expect(current(SERVER)).toBe(server);
+    expect(ssh(SERVER, "test -e /etc/alchemix-base && echo present || echo gone")).toBe("gone");
   });
 
   test("drift: a manual rollback on the machine is detected through read, then repaired", () => {

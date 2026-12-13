@@ -1,6 +1,8 @@
 {
   "compilerOptions": {
-    "lib": ["ESNext"],
+    "lib": [
+      "ESNext"
+    ],
     "target": "ESNext",
     "module": "Preserve",
     "moduleResolution": "Bundler",
@@ -9,7 +11,28 @@
     "strict": true,
     "skipLibCheck": true,
     "noEmit": true,
-    "types": ["node"]
+    "types": [
+      "node"
+    ]
   },
-  "include": ["src", "test", "alchemy.run.ts"]
+  "include": [
+    "src",
+    "test",
+    "modules",
+    "alchemy.run.ts"
+  ],
+  "contentMappers": [
+    {
+      "package": "nix-content-mapper",
+      "extensions": [
+        ".nix"
+      ],
+      "options": {
+        "nixpkgs": "nix/nixpkgs.nix"
+      }
+    }
+  ],
+  "exclude": [
+    "test/types"
+  ]
 }

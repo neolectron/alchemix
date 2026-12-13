@@ -6,12 +6,15 @@
   "description": "Nix provider for Alchemy (Infrastructure as Effects) \u2014 proof of concept",
   "license": "MIT",
   "scripts": {
-    "typecheck": "tsc --noEmit",
-    "deploy": "alchemy deploy",
-    "destroy": "alchemy destroy",
+    "typecheck": "tsc --runExternalCode --noEmit",
+    "deploy": "NODE_OPTIONS='--import ./src/register.mjs' alchemy deploy",
+    "destroy": "NODE_OPTIONS='--import ./src/register.mjs' alchemy destroy",
     "test:e2e": "vitest run",
     "vm:up": "vm/up.sh",
-    "vm:down": "vm/down.sh"
+    "vm:down": "vm/down.sh",
+    "plan": "NODE_OPTIONS='--import ./src/register.mjs' alchemy plan",
+    "drift": "NODE_OPTIONS='--import ./src/register.mjs' alchemy drift",
+    "test": "vitest run test/types.test.ts"
   },
   "dependencies": {
     "@effect/platform-node": "~4.2.1",
@@ -20,7 +23,8 @@
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
-    "typescript": "^5.9.3",
+    "nix-content-mapper": "link:nix-content-mapper",
+    "typescript": "7.1.1-rc",
     "vitest": "^5.1.2"
   }
 }

@@ -32,6 +32,10 @@
     (builtins.readFile ../.alchemix/ssh/id_ed25519.pub)
   ];
 
+  # Only accept store paths signed by the deployer's key.
+  nix.settings.require-sigs = true;
+  nix.settings.trusted-public-keys = [ (builtins.readFile ../.alchemix/nix/signing.pub) ];
+
   virtualisation = {
     graphics = false;
     memorySize = 1536;

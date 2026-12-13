@@ -2,7 +2,9 @@ import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import * as Provider from "alchemy/Provider";
+import { isResolved } from "alchemy/Diff";
 import type { Input } from "alchemy/Input";
+import type { Output } from "alchemy/Output";
 import { Resource } from "alchemy/Resource";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
@@ -36,24 +38,36 @@ export interface MachineProps {
    * @default the pin in nix/nixpkgs.nix
    */
   nixpkgs?: string;
+  /**
+   * Nix secret signing key (`nix key generate-secret`). Every closure is
+   * signed with it before it is copied, and the machine only accepts paths
+   * signed by a key its configuration trusts (`nix.settings.trusted-public-keys`).
+   */
+  signingKey: string;
 }
 
 /**
- * What a service resource contributes to a machine: one NixOS module file,
- * the JSON arguments it is called with, and secrets that Alchemy writes on
- * the machine outside the Nix store (the module only sees their paths).
+ * What a service resource contributes to a machine: one NixOS module file
+ * and the values its options are set to. A `Redacted` value is a secret:
+ * Alchemy writes it to a root-only file on the machine and sets the option
+ * to that file's path, so it never lands in the Nix store.
  */
 export interface NixModuleBinding {
   file: string;
-  /** Content hash of `file`, so editing the module plans an update. */
+  /** Content hash of `file`, so editing the module shows on its service. */
   sha256: string;
-  args: Record<string, unknown>;
-  secrets?: Record<string, Redacted.Redacted<string>>;
+  values: unknown;
 }
 
 export interface MachineAttributes {
-  /** Store path of the active system: the build hash Alchemy compares. */
+  /** Store path of the active system, as read from the machine. */
   toplevel: string;
+  /**
+   * Derivation of the system Alchemy last deployed. Plans compare it with a
+   * fresh evaluation, so any change that alters the build (base
+   * configuration, nixpkgs, a module file) plans an update.
+   */
+  drvPath: string;
   address: string;
   /** Ids of the services whose modules are part of `toplevel`. */
   modules: string[];
@@ -113,28 +127,46 @@ type Module = ReturnType<typeof modulesOf>[number];
 const secretPath = (sid: string, name: string) => `${SECRETS_DIR}/${sid}/${name}`;
 
 /**
- * Evaluates and builds the machine's whole system locally. Returns the
- * toplevel store path. Nothing on the machine changes.
+ * Splits a module's values into plain config (each secret replaced by the
+ * path of its file on the machine) and the secrets to write there.
  */
-const build = (id: string, props: MachineProps, modules: Module[]) =>
+const splitSecrets = (sid: string, values: unknown) => {
+  const secrets: Array<{ path: string; value: Redacted.Redacted<string> }> = [];
+  const walk = (v: unknown, at: string[]): unknown => {
+    if (Redacted.isRedacted(v)) {
+      const file = secretPath(sid, at.join("."));
+      secrets.push({ path: file, value: v as Redacted.Redacted<string> });
+      return file;
+    }
+    if (Array.isArray(v)) return v.map((x, i) => walk(x, [...at, String(i)]));
+    if (v !== null && typeof v === "object") {
+      return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x, [...at, k])]));
+    }
+    return v;
+  };
+  return { config: walk(values, []), secrets };
+};
+
+/**
+ * Writes `system.nix` (base configuration + bound modules) for a machine and
+ * evaluates it to a derivation. Cheap enough to run at plan time; nothing is
+ * built and nothing on the machine changes.
+ */
+const evaluate = (dir: string, id: string, props: MachineProps, modules: Module[]) =>
   Effect.gen(function* () {
-    const dir = path.join(ROOT, ".alchemix", "build", id);
     yield* Effect.sync(() => {
       fs.rmSync(dir, { recursive: true, force: true });
       fs.mkdirSync(dir, { recursive: true });
       for (const m of modules) {
-        const secretFiles = Object.fromEntries(
-          Object.keys(m.secrets ?? {}).map((name) => [name, secretPath(m.sid, name)]),
-        );
         fs.writeFileSync(
           path.join(dir, `${m.sid}.json`),
-          JSON.stringify({ ...m.args, secretFiles }, null, 2),
+          JSON.stringify(splitSecrets(m.sid, m.values).config, null, 2),
         );
       }
       const imports = modules
         .map(
           (m) =>
-            `    (import ${JSON.stringify(m.file)} (builtins.fromJSON (builtins.readFile ./${m.sid}.json)))`,
+            `    { imports = [ ${JSON.stringify(m.file)} ]; config = builtins.fromJSON (builtins.readFile ./${m.sid}.json); }`,
         )
         .join("\n");
       fs.writeFileSync(
@@ -149,21 +181,23 @@ ${imports}
 `,
       );
     });
-    const out = yield* run("nix-build", [
-      path.join(dir, "system.nix"),
-      "--no-out-link",
-      "--quiet",
-    ]);
+    const out = yield* run("nix-instantiate", [path.join(dir, "system.nix"), "--quiet"]);
     return out.trim().split("\n").at(-1)!;
   });
+
+/** Builds a derivation locally and returns its output path. */
+const realise = (drvPath: string) =>
+  run("nix-store", ["--realise", drvPath, "--quiet"]).pipe(
+    Effect.map((out) => out.trim().split("\n").at(-1)!),
+  );
 
 /** Writes each secret to the machine as a root-only file, outside the store. */
 const writeSecrets = (t: SshTarget, modules: Module[]) =>
   Effect.forEach(modules, (m) =>
-    Effect.forEach(Object.entries(m.secrets ?? {}), ([name, value]) =>
+    Effect.forEach(splitSecrets(m.sid, m.values).secrets, ({ path: file, value }) =>
       ssh(
         t,
-        `install -d -m 0700 ${SECRETS_DIR} ${SECRETS_DIR}/${m.sid} && umask 077 && cat > ${shellQuote(secretPath(m.sid, name))}`,
+        `install -d -m 0700 ${SECRETS_DIR} ${SECRETS_DIR}/${m.sid} && umask 077 && cat > ${shellQuote(file)}`,
         Redacted.value(value),
       ),
     ),
@@ -177,10 +211,22 @@ const writeSecrets = (t: SshTarget, modules: Module[]) =>
     ),
   );
 
-/** Copies the closure and atomically activates it, as nixos-rebuild does. */
-const activate = (t: SshTarget, toplevel: string) =>
+/**
+ * Signs the closure, copies it, and atomically activates it, as
+ * nixos-rebuild does. Signing goes through a local binary cache because
+ * signing paths in the daemon's store needs a trusted user; the copy to the
+ * machine then checks signatures like any substitution would.
+ */
+const activate = (t: SshTarget, signingKey: string, toplevel: string) =>
   Effect.gen(function* () {
-    yield* run("nix", ["copy", "--no-check-sigs", "--to", `ssh-ng://${destination(t)}`, toplevel], {
+    const cache = `file://${path.join(ROOT, ".alchemix", "cache")}`;
+    yield* run("nix", [
+      "copy",
+      "--to",
+      `${cache}?compression=zstd&secret-key=${path.resolve(signingKey)}`,
+      toplevel,
+    ]);
+    yield* run("nix", ["copy", "--from", cache, "--to", `ssh-ng://${destination(t)}`, toplevel], {
       env: { NIX_SSHOPTS: sshArgs(t).join(" ") },
     });
     yield* ssh(
@@ -199,28 +245,48 @@ const converge = (
   note: (message: string) => Effect.Effect<void>,
 ) =>
   Effect.gen(function* () {
-    const toplevel = yield* build(id, props, modules);
+    const drvPath = yield* evaluate(path.join(ROOT, ".alchemix", "build", id), id, props, modules);
+    const toplevel = yield* realise(drvPath);
     yield* writeSecrets(props.ssh, modules);
     const current = yield* currentSystem(props.ssh);
     if (current === toplevel) {
       yield* note(`unchanged: ${short(toplevel)} is already active, nothing to switch`);
     } else {
       yield* note(`switching ${short(current)} -> ${short(toplevel)}`);
-      yield* activate(props.ssh, toplevel);
+      yield* activate(props.ssh, props.signingKey, toplevel);
     }
-    return toplevel;
+    return { drvPath, toplevel };
   });
 
 export const MachineProvider = () =>
   Provider.succeed(Machine, {
     reconcile: Effect.fn(function* ({ id, news, bindings, session }) {
       const modules = modulesOf(bindings);
-      const toplevel = yield* converge(id, news, modules, (m) => session.note(m));
+      const { drvPath, toplevel } = yield* converge(id, news, modules, (m) =>
+        session.note(m),
+      );
       return {
         toplevel,
+        drvPath,
         address: news.address ?? news.ssh.host,
         modules: modules.map((m) => m.sid),
       };
+    }),
+    // Re-evaluates the system and compares derivations, so a change Alchemy
+    // can't see in props (the base configuration file, nixpkgs) still plans
+    // an update. Unresolved inputs mean an upstream changes anyway.
+    diff: Effect.fn(function* ({ id, news, newBindings, output }) {
+      if (output === undefined || !isResolved(news) || !isResolved(newBindings)) return;
+      const drvPath = yield* evaluate(
+        path.join(ROOT, ".alchemix", "plan", id),
+        id,
+        news,
+        modulesOf(newBindings),
+      );
+      if (drvPath === output.drvPath) return;
+      // Machines that only consume this one's address need not redeploy.
+      const stables = (news.address ?? news.ssh.host) === output.address ? ["address"] : [];
+      return { action: "update", stables } as const;
     }),
     // The machine is the source of truth: report what it actually runs, so a
     // rollback done on the machine shows up as drift.
@@ -234,18 +300,43 @@ export const MachineProvider = () =>
     }),
   });
 
-/** Describes one NixOS module file for {@link Machine.bind}. */
-export const nixModule = (
-  file: string,
-  args: Record<string, unknown>,
-  secrets?: Record<string, Input<Redacted.Redacted<string>>>,
+/** A `.nix` module as imported from TypeScript; `O` is its option tree. */
+export interface NixModule<O> {
+  readonly kind: "nixos-module";
+  readonly fileName: string;
+  readonly __options?: O;
+}
+
+type Str = string | Redacted.Redacted<string>;
+
+/**
+ * Values for an option tree: what a service may set. Any string option also
+ * takes a secret, and any value may be an Output another resource produces.
+ */
+export type NixValues<T> = T extends string
+  ? Str | Output<Str>
+  : T extends number | boolean | null
+    ? T | Output<T>
+    : T extends ReadonlyArray<infer E>
+      ? ReadonlyArray<NixValues<E>> | Output<T>
+      : T extends object
+        ? { [K in keyof T]: NixValues<T[K]> }
+        : T | Output<T>;
+
+/** Binds `module` to a machine with typed values for its options. */
+export const nixModule = <O>(
+  module: NixModule<O>,
+  values: NoInfer<NixValues<O>>,
 ): Input<NixModuleBinding> => {
-  const abs = path.resolve(ROOT, file);
+  if (module?.kind !== "nixos-module") {
+    throw new Error(
+      "not a .nix module import: load alchemix's hook (NODE_OPTIONS=--import ./src/register.mjs)",
+    );
+  }
   return {
-    file: abs,
-    sha256: createHash("sha256").update(fs.readFileSync(abs)).digest("hex"),
-    args,
-    ...(secrets ? { secrets } : {}),
+    file: module.fileName,
+    sha256: createHash("sha256").update(fs.readFileSync(module.fileName)).digest("hex"),
+    values,
   } as Input<NixModuleBinding>;
 };
 

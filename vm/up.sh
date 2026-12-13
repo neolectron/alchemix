@@ -7,6 +7,12 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p .alchemix/vms .alchemix/ssh
 [ -f .alchemix/ssh/id_ed25519 ] || ssh-keygen -q -t ed25519 -N '' -C alchemix-test -f .alchemix/ssh/id_ed25519
+mkdir -p .alchemix/nix
+if [ ! -f .alchemix/nix/signing.sec ]; then
+  nix key generate-secret --key-name alchemix-1 >.alchemix/nix/signing.sec
+  chmod 600 .alchemix/nix/signing.sec
+fi
+nix key convert-secret-to-public <.alchemix/nix/signing.sec | tr -d '\n' >.alchemix/nix/signing.pub
 nix build -f vm/build.nix server --out-link .alchemix/vms/server
 nix build -f vm/build.nix laptop --out-link .alchemix/vms/laptop
 if pgrep -f 'qemu-system.*-name (server|laptop)' >/dev/null; then

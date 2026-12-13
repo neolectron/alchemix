@@ -23,27 +23,64 @@ redeploys the laptop when the proxy's port changes.
 
 See [alchemy.run.ts](alchemy.run.ts).
 
+## Typed `.nix` modules
+
+Each service is a plain NixOS module that declares its own options
+([modules/cliproxyapi.nix](modules/cliproxyapi.nix)):
+
+```nix
+options.alchemix.cliproxy = {
+  port       = lib.mkOption { type = lib.types.port; default = 8317; };
+  apiKeyFile = lib.mkOption { type = lib.types.str; };
+};
+```
+
+TypeScript imports the file directly, and the option types become the
+service's input types ([src/Services.ts](src/Services.ts)):
+
+```ts
+import cliproxyapi from "../modules/cliproxyapi.nix";
+
+compute.bind(id, nixModule(cliproxyapi, { alchemix: { cliproxy: { port, apiKeyFile: apiKey } } }));
+//                                                     port: "8317"  -> TS2322
+//                                                     no apiKeyFile -> TS2741
+```
+
+- **Types:** [nix-content-mapper/](nix-content-mapper) is a TypeScript 7.1
+  content mapper. For each `.nix` file it runs `lib.evalModules` with the
+  pinned nixpkgs and emits the option tree as a TS type (`port` → `number`,
+  `enum` → union, no default → required). It needs `tsc --runExternalCode`
+  (`pnpm typecheck`).
+- **Runtime:** [src/register.mjs](src/register.mjs) is a Node module hook
+  that turns a `.nix` import into `{ kind, fileName }`. The `pnpm run deploy` /
+  `plan` / `drift` / `destroy` scripts load it via `NODE_OPTIONS`
+  (`pnpm run`, since `pnpm deploy` is a pnpm builtin).
+- **Secrets:** any `Redacted` value is written to a root-only file on the
+  machine (`/var/lib/alchemix/secrets/<service>/<option path>`), and the
+  option is set to that file's path. Secrets never land in `/nix/store`.
+
 ## How `Nix.Machine` works
 
 [src/Machine.ts](src/Machine.ts) implements Alchemy's provider contract:
 
 | Hook        | What it does |
 |-------------|--------------|
-| `reconcile` | Generates `system.nix` = base configuration + bound modules, runs `nix-build` locally, writes secrets on the machine, compares the built toplevel with `/run/current-system`. Same hash: no switch. Different: `nix copy` + `switch-to-configuration switch`. |
+| `diff`      | Evaluates base configuration + bound modules to a derivation (no build) and compares it with the one last deployed. So editing the machine's base config or bumping nixpkgs plans an update, without `--force`. Machines that only consume this one's address stay `noop`. |
+| `reconcile` | Builds that derivation locally, writes secrets, and compares the result with `/run/current-system`. Same: no switch. Different: sign, copy, `switch-to-configuration switch`. |
 | `read`      | SSHes in and reports `readlink /run/current-system`. A rollback done on the machine shows up as drift. |
 | `delete`    | Converges to the base configuration with no modules, and removes secrets. |
 
-Services ([src/Services.ts](src/Services.ts)) are `machine.bind(id, nixModule(file, args, secrets))`.
-Modules live in [modules/](modules): plain NixOS modules, called with JSON args.
-
-**Secrets** (the API key) are written by Alchemy to `/var/lib/alchemix/secrets/<service>/<name>`
-(root, 0600). Modules only see the path, so secrets never land in `/nix/store`.
+**Signed closures.** Each machine trusts one public key
+(`nix.settings.trusted-public-keys`, `require-sigs = true`). `Nix.Machine`
+takes the matching `signingKey`, signs the closure into a local binary cache
+(`.alchemix/cache`), and copies from there. No `--no-check-sigs`.
 
 ## End-to-end test
 
 ```sh
 pnpm install
-pnpm test:e2e      # vitest run
+pnpm test          # type tests only (no VMs)
+pnpm test:e2e      # everything, boots the VMs
 ```
 
 It boots two throwaway NixOS VMs with QEMU/KVM ([vm/](vm)). Each VM has its
@@ -52,30 +89,27 @@ Then it runs the real `alchemy` CLI against them:
 
 | Test | Proves |
 |------|--------|
+| types (`pnpm test`) | The project typechecks against its `.nix` modules; [test/types/bad.ts](test/types/bad.ts) fails with exactly its 3 mistakes; without `--runExternalCode` the import doesn't typecheck. |
 | create | Both machines switch. CLIProxyAPI is active on the server. The laptop's config holds the server's URL. Curl from the laptop: 401 without the key, 200 with it. `claude --version` works. |
 | secrets | Same key on both machines. Not found anywhere in either system closure. |
+| signatures | Deployed systems carry the `alchemix-1` signature. Copying an unsigned path to a machine is refused ("lacks a signature by a trusted key"). |
 | no-op | Unchanged stack: `Done: 0 succeeded`, no new system generation. |
 | same build hash | `deploy --force`: builds, finds the same toplevel, does not switch, service not restarted. |
 | update | `PROXY_PORT=8318`: server switches first, then the laptop. New port answers 200, old port is closed. |
+| base change | Editing `vm/server.nix` (not an Alchemy input) plans `[server] update`, `[laptop] noop`, and switches the server. Reverting switches it back. |
 | drift | Manual rollback on the server → `alchemy drift` reports `[server] update` (exit 2) and changes nothing → `drift --repair` switches back, proxy answers again. |
 | destroy | Both machines back on their booted base system. Service unit gone, secrets removed, `claude` gone. |
 
-Last run: **7/7 passed in 112 s**.
-
-## TypeScript 7.1 `.nix` content mapper
-
-[content-mapper/](content-mapper) proves `import cliproxy from "./cliproxy.nix"`
-type-checks with `typescript@7.1.1-rc`. The type comes from the module's
-`options`, evaluated by real Nix (`lib.evalModules`). Wrong types, wrong enum
-values and missing required options are errors that point into the `.nix` file.
-See its [README](content-mapper/README.md).
+Last run: **12/12 passed** (9 e2e on fresh VMs + 3 type tests) in 152 s.
 
 ## Not proven / limits
 
-- **Content mapper isn't wired into the provider yet.** The provider takes module paths and untyped args. The mapper gives types only; runtime still needs the file path or text.
-- **Only NixOS over SSH as root.** No nix-darwin, no home-manager, no non-root deploy.
-- **Builds run locally** and are copied with `--no-check-sigs`. No remote builders, no binary cache signing.
+- **TypeScript 7.1 is an RC**, and content mappers need `--runExternalCode`. Editor support (VS Code) is untested. The mapper only maps option names back to the `.nix` file, and unknown Nix types become `unknown`.
+- **The `.nix` import needs the Node hook** (`NODE_OPTIONS`). Alchemy has no config to register it itself.
+- **Option values are the whole option tree** (`{ alchemix: { cliproxy: … } }`), and one module file can be bound once per machine.
+- **Only NixOS over SSH as root.** No nix-darwin (can't be tested on this host), no home-manager, no non-root deploy.
+- **Builds run locally.** No remote builders. The signing cache under `.alchemix/cache` holds full closures (≈600 MB here).
+- **Plans evaluate Nix**, so `alchemy plan` takes a few seconds per machine.
 - **Accounts/logins** (`Claude.Account` from the tweet) aren't implemented. Here the "account" is a random API key.
 - **Base configuration** is passed as a file path. A real machine would need its hardware config, and `delete` returns to that base instead of uninstalling anything else.
-- Module and its args are content-hashed, but changes to the base configuration or nixpkgs are only picked up with `--force` or when another input changes.
 - Built on `alchemy@2.0.0-beta.88`; provider APIs may change.

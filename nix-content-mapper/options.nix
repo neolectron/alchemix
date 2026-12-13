@@ -1,8 +1,11 @@
 # Evaluate a NixOS-style module's option declarations (only), returning a
 # JSON-friendly tree. `config` is never forced, so `pkgs` can be a stub.
-{ file }:
+{
+  file,
+  nixpkgs ? <nixpkgs>,
+}:
 let
-  lib = import <nixpkgs/lib>;
+  lib = import (nixpkgs + "/lib");
   eval = lib.evalModules {
     modules = [
       file

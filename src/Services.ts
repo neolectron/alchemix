@@ -1,6 +1,8 @@
 import * as Output from "alchemy/Output";
 import * as Effect from "effect/Effect";
 import type * as Redacted from "effect/Redacted";
+import claudeCode from "../modules/claude-code.nix";
+import cliproxyapi from "../modules/cliproxyapi.nix";
 import { type Machine, nixModule } from "./Machine.ts";
 
 type Secret = Redacted.Redacted<string> | Output.Output<Redacted.Redacted<string>>;
@@ -21,7 +23,10 @@ export const CLIProxyAPI = (
 ) => {
   const port = props.port ?? 8317;
   return props.compute
-    .bind(id, nixModule("modules/cliproxyapi.nix", { port }, { apiKey: props.apiKey }))
+    .bind(
+      id,
+      nixModule(cliproxyapi, { alchemix: { cliproxy: { port, apiKeyFile: props.apiKey } } }),
+    )
     .pipe(
       Effect.as({
         inference: {
@@ -39,9 +44,9 @@ export const CLIProxyAPI = (
 export const ClaudeCode = (id: string, props: { compute: Machine; inference: Inference }) =>
   props.compute.bind(
     id,
-    nixModule(
-      "modules/claude-code.nix",
-      { baseUrl: props.inference.url },
-      { apiKey: props.inference.apiKey },
-    ),
+    nixModule(claudeCode, {
+      alchemix: {
+        claudeCode: { baseUrl: props.inference.url, apiKeyFile: props.inference.apiKey },
+      },
+    }),
   );
