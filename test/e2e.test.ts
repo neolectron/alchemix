@@ -54,7 +54,7 @@ const ssh = (port: number, command: string) =>
   ]).trim();
 
 const alchemy = (args: string[], env: Record<string, string> = {}, ok = [0]) => {
-  const out = sh("npx", ["alchemy", ...args, "--no-input", "--stage", STAGE], {
+  const out = sh("node_modules/.bin/alchemy", [...args, "--no-input", "--stage", STAGE], {
     NODE_OPTIONS: "--import ./src/register.mjs",
     ...env,
   }, ok);
@@ -238,7 +238,7 @@ describe("Nix.Machine", () => {
     const impostor = fs.readFileSync(path.join(ROOT, ".alchemix", "vms", "laptop.hostkey"), "utf8");
     try {
       fs.writeFileSync(file, impostor);
-      const r = spawnSync("npx", ["alchemy", "deploy", "--yes", "--force", "--no-input", "--stage", STAGE], {
+      const r = spawnSync("node_modules/.bin/alchemy", ["deploy", "--yes", "--force", "--no-input", "--stage", STAGE], {
         cwd: ROOT,
         encoding: "utf8",
         env: { ...process.env, NODE_OPTIONS: "--import ./src/register.mjs", PROXY_PORT: "8318" },

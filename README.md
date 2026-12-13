@@ -1,5 +1,7 @@
 # alchemix
 
+[![ci](https://github.com/neolectron/alchemix/actions/workflows/ci.yml/badge.svg)](https://github.com/neolectron/alchemix/actions/workflows/ci.yml)
+
 A proof of concept: a **Nix provider for [Alchemy](https://github.com/alchemy-run/alchemy)**
 (Infrastructure as Effects).
 
@@ -9,8 +11,8 @@ contribute a NixOS module to their `compute` machine, and each machine is
 deployed as **one** system build and **one** atomic switch.
 
 ```ts
-const server = yield* Nix.Machine("server", { configuration: "vm/server.nix", ssh: { host, port: 2201 }, address: "192.168.77.10" });
-const laptop = yield* Nix.Machine("laptop", { configuration: "vm/laptop.nix", ssh: { host, port: 2202 } });
+const server = yield* Nix.Machine("server", { configuration: "vm/server.nix", ssh: { host, port: 2201, hostKey }, address: "192.168.77.10", signingKey });
+const laptop = yield* Nix.Machine("laptop", { configuration: "vm/laptop.nix", ssh: { host, port: 2202, hostKey }, signingKey });
 
 const apiKey = yield* Alchemy.makeRandom("proxy-api-key", { bytes: 24 });
 const proxy  = yield* Nix.CLIProxyAPI("cliproxy", { compute: server, apiKey, port });
@@ -22,6 +24,35 @@ The laptop's module consumes it, so Alchemy deploys the server first and
 redeploys the laptop when the proxy's port changes.
 
 See [alchemy.run.ts](alchemy.run.ts).
+
+```mermaid
+flowchart LR
+  key[Alchemy.Random<br/>proxy-api-key] --> proxy
+  subgraph server [Nix.Machine server]
+    proxy[CLIProxyAPI<br/>modules/cliproxyapi.nix]
+  end
+  subgraph laptop [Nix.Machine laptop]
+    claude[ClaudeCode<br/>modules/claude-code.nix]
+  end
+  proxy -- "inference.url (Output)" --> claude
+  key --> claude
+  server -. "1 build + 1 switch" .-> vmS[(NixOS over SSH)]
+  laptop -. "1 build + 1 switch" .-> vmL[(NixOS over SSH)]
+```
+
+## Quickstart
+
+Needs Linux with KVM, Nix, Node ≥ 24.11.1 and pnpm.
+
+```sh
+pnpm install
+pnpm test            # type tests, no VMs (~2 s)
+./vm/up.sh           # boot the two test VMs
+pnpm run deploy --stage dev
+pnpm run plan --stage dev    # Plan: no changes
+pnpm run destroy --stage dev
+./vm/down.sh
+```
 
 ## Typed `.nix` modules
 
@@ -70,6 +101,9 @@ compute.bind(id, nixModule(cliproxyapi, { alchemix: { cliproxy: { port, apiKeyFi
 | `read`      | SSHes in and reports `readlink /run/current-system`. A rollback done on the machine shows up as drift. |
 | `delete`    | Converges to the base configuration with no modules, and removes secrets. |
 
+**Pinned host keys.** `ssh.hostKey` is required. SSH runs with strict host
+key checking against that one key, so a deploy never talks to an impostor.
+
 **Signed closures.** Each machine trusts one public key
 (`nix.settings.trusted-public-keys`, `require-sigs = true`). `Nix.Machine`
 takes the matching `signingKey`, signs the closure into a local binary cache
@@ -78,29 +112,33 @@ takes the matching `signingKey`, signs the closure into a local binary cache
 ## End-to-end test
 
 ```sh
-pnpm install
-pnpm test          # type tests only (no VMs)
-pnpm test:e2e      # everything, boots the VMs
+pnpm test:e2e      # type tests + everything on fresh VMs
 ```
 
+CI runs the same suite on GitHub Actions (KVM runner):
+[.github/workflows/ci.yml](.github/workflows/ci.yml).
+
 It boots two throwaway NixOS VMs with QEMU/KVM ([vm/](vm)). Each VM has its
-own Nix store and SSH, and the two share a private `192.168.77.0/24` link.
+own Nix store and SSH, and the two share a private `192.168.77.0/24` link
+(a QEMU multicast socket).
 Then it runs the real `alchemy` CLI against them:
 
 | Test | Proves |
 |------|--------|
 | types (`pnpm test`) | The project typechecks against its `.nix` modules; [test/types/bad.ts](test/types/bad.ts) fails with exactly its 3 mistakes; without `--runExternalCode` the import doesn't typecheck. |
-| create | Both machines switch. CLIProxyAPI is active on the server. The laptop's config holds the server's URL. Curl from the laptop: 401 without the key, 200 with it. `claude --version` works. |
+| create | The server switches first (the laptop needs its address), then the laptop.  CLIProxyAPI is active on the server. The laptop's config holds the server's URL. Curl from the laptop: 401 without the key, 200 with it. `claude --version` works. |
 | secrets | Same key on both machines. Not found anywhere in either system closure. |
 | signatures | Deployed systems carry the `alchemix-1` signature. Copying an unsigned path to a machine is refused ("lacks a signature by a trusted key"). |
 | no-op | Unchanged stack: `Done: 0 succeeded`, no new system generation. |
 | same build hash | `deploy --force`: builds, finds the same toplevel, does not switch, service not restarted. |
-| update | `PROXY_PORT=8318`: server switches first, then the laptop. New port answers 200, old port is closed. |
+| update | `PROXY_PORT=8318`: both machines switch (in parallel: the new URL is known at plan time). New port answers 200, old port is closed. |
 | base change | Editing `vm/server.nix` (not an Alchemy input) plans `[server] update`, `[laptop] noop`, and switches the server. Reverting switches it back. |
 | drift | Manual rollback on the server → `alchemy drift` reports `[server] update` (exit 2) and changes nothing → `drift --repair` switches back, proxy answers again. |
+| host key | Pinning the wrong host key: `deploy --force` fails with "cannot reach … Host key verification failed" and changes nothing. Back to the right key, deploying works and switches nothing. |
+| remove a service | Dropping `ClaudeCode` from the stack: `[laptop/claude] unbind`, the laptop switches without it, its secret is deleted, the server is untouched. |
 | destroy | Both machines back on their booted base system. Service unit gone, secrets removed, `claude` gone. |
 
-Last run: **12/12 passed** (9 e2e on fresh VMs + 3 type tests) in 152 s.
+Last local run: **14/14 passed** (11 e2e on fresh VMs + 3 type tests) in 183 s.
 
 ## Not proven / limits
 
@@ -111,5 +149,6 @@ Last run: **12/12 passed** (9 e2e on fresh VMs + 3 type tests) in 152 s.
 - **Builds run locally.** No remote builders. The signing cache under `.alchemix/cache` holds full closures (≈600 MB here).
 - **Plans evaluate Nix**, so `alchemy plan` takes a few seconds per machine.
 - **Accounts/logins** (`Claude.Account` from the tweet) aren't implemented. Here the "account" is a random API key.
+- **Host keys of the test VMs** are recorded by `vm/up.sh` with `ssh-keyscan` (trust on first use). A real machine's key should come from its own configuration.
 - **Base configuration** is passed as a file path. A real machine would need its hardware config, and `delete` returns to that base instead of uninstalling anything else.
 - Built on `alchemy@2.0.0-beta.88`; provider APIs may change.

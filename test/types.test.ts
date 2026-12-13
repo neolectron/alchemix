@@ -9,7 +9,7 @@ import { expect, test } from "vitest";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const tsc = (...args: string[]) =>
-  spawnSync("npx", ["tsc", "--runExternalCode", "--noEmit", "--pretty", "false", ...args], {
+  spawnSync("node_modules/.bin/tsc", ["--runExternalCode", "--noEmit", "--pretty", "false", ...args], {
     cwd: ROOT,
     encoding: "utf8",
   });
@@ -31,7 +31,7 @@ test("wrong values for a module's options are type errors", () => {
 });
 
 test("without the content mapper, a .nix import does not typecheck", () => {
-  const r = spawnSync("npx", ["tsc", "--noEmit", "--pretty", "false"], { cwd: ROOT, encoding: "utf8" });
+  const r = spawnSync("node_modules/.bin/tsc", ["--noEmit", "--pretty", "false"], { cwd: ROOT, encoding: "utf8" });
   expect(r.status).not.toBe(0);
   expect(r.stdout).toContain("--runExternalCode");
 });
