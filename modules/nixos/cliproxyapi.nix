@@ -8,6 +8,8 @@ let
   cfg = config.alchemix.cliproxy;
 in
 {
+  _class = "nixos";
+
   options.alchemix.cliproxy = {
     port = lib.mkOption {
       type = lib.types.port;

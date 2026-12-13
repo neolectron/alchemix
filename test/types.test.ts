@@ -23,11 +23,14 @@ test("the stack and services typecheck against their .nix modules", () => {
 test("wrong values for a module's options are type errors", () => {
   const r = tsc("-p", "test/types");
   expect(r.status).toBe(2);
-  const errors = r.stdout.trim().split("\n");
-  expect(errors).toHaveLength(3);
-  expect(errors[0]).toMatch(/bad\.ts\(7,\d+\): error TS2322: Type 'string' is not assignable to type 'number/);
-  expect(errors[1]).toMatch(/bad\.ts\(10,\d+\): error TS2741: Property 'apiKeyFile' is missing/);
-  expect(errors[2]).toMatch(/bad\.ts\(13,\d+\): error TS2353: .*'prot' does not exist/);
+  const errors = r.stdout.split("\n").filter((l) => l.startsWith("test/types/bad.ts("));
+  expect(errors).toHaveLength(5);
+  expect(errors[0]).toMatch(/bad\.ts\(10,\d+\): error TS2322: Type 'string' is not assignable to type 'number/);
+  expect(errors[1]).toMatch(/bad\.ts\(13,\d+\): error TS2741: Property 'apiKeyFile' is missing/);
+  expect(errors[2]).toMatch(/bad\.ts\(16,\d+\): error TS2353: .*'prot' does not exist/);
+  // Module classes: home-manager on a machine, NixOS in a home.
+  expect(errors[3]).toMatch(/bad\.ts\(24,\d+\): error TS2769/);
+  expect(errors[4]).toMatch(/bad\.ts\(27,\d+\): error TS2769/);
 });
 
 test("without the content mapper, a .nix import does not typecheck", () => {

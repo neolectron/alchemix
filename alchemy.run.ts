@@ -19,12 +19,14 @@ export default Alchemy.Stack(
   Effect.gen(function* () {
     const server = yield* Nix.Machine("server", {
       configuration: "vm/server.nix",
+      system: "x86_64-linux",
       ssh: { ...ssh, port: 2201, hostKey: hostKey("server") },
       address: "192.168.77.10",
       signingKey,
     });
     const laptop = yield* Nix.Machine("laptop", {
       configuration: "vm/laptop.nix",
+      system: "x86_64-linux",
       ssh: { ...ssh, port: 2202, hostKey: hostKey("laptop") },
       signingKey,
     });
@@ -34,14 +36,17 @@ export default Alchemy.Stack(
     const withClaude = yield* Config.Boolean("WITH_CLAUDE").pipe(Config.withDefault(true));
 
     const proxy = yield* Nix.CLIProxyAPI("cliproxy", { compute: server, apiKey, port });
+    // Alice's own home-manager config on the laptop, deployed as alice.
+    const alice = yield* Nix.Home("alice", { on: laptop, user: "alice" });
     if (withClaude) {
-      yield* Nix.ClaudeCode("claude", { compute: laptop, inference: proxy.inference });
+      yield* Nix.ClaudeCode("claude", { home: alice, inference: proxy.inference });
     }
 
     return {
       inference: proxy.inference.url,
       server: server.toplevel,
       laptop: laptop.toplevel,
+      alice: alice.generation,
     };
   }),
 );

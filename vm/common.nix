@@ -31,6 +31,11 @@
   users.users.root.openssh.authorizedKeys.keys = [
     (builtins.readFile ../.alchemix/ssh/id_ed25519.pub)
   ];
+  # A regular user, for Nix.Home: deployed as alice, never as root.
+  users.users.alice = {
+    isNormalUser = true;
+    openssh.authorizedKeys.keys = [ (builtins.readFile ../.alchemix/ssh/id_ed25519.pub) ];
+  };
 
   # Only accept store paths signed by the deployer's key.
   nix.settings.require-sigs = true;

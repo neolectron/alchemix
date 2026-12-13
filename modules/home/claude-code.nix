@@ -1,7 +1,6 @@
-# Claude Code wired to an inference endpoint another machine serves.
-#
-# `baseUrl` comes from the proxy resource's output, so Alchemy deploys the
-# proxy's machine before this one.
+# Claude Code for one user, wired to an inference endpoint another machine
+# (or this one) serves. A home-manager module: the same file works on NixOS,
+# on a Mac, and on any Linux with Nix.
 {
   config,
   lib,
@@ -17,6 +16,8 @@ let
   '';
 in
 {
+  _class = "homeManager";
+
   options.alchemix.claudeCode = {
     baseUrl = lib.mkOption {
       type = lib.types.str;
@@ -30,10 +31,10 @@ in
 
   config = {
     nixpkgs.config.allowUnfreePredicate = pkg: lib.getName pkg == "claude-code";
-    environment.systemPackages = [
+    home.packages = [
       claude
       pkgs.curl
     ];
-    environment.etc."alchemix/inference.json".text = builtins.toJSON { inherit (cfg) baseUrl; };
+    xdg.configFile."alchemix/inference.json".text = builtins.toJSON { inherit (cfg) baseUrl; };
   };
 }

@@ -19,7 +19,7 @@
     "src",
     "test",
     "modules",
-    "alchemy.run.ts"
+    "alchemy.run.ts", "darwin.run.ts"
   ],
   "contentMappers": [
     {

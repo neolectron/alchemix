@@ -195,9 +195,18 @@ function transform(fileName, content, project) {
     `  readonly fileName: string;\n` +
     `  /** Phantom: the module's option tree (input shape; options with defaults are optional). */\n` +
     `  readonly __options?: Options;\n` +
+    `  /** Phantom: the module's \`_class\` (nixos, darwin, homeManager); never when it fits any. */\n` +
+    `  readonly __class?: ${moduleClass(content)};\n` +
     `};\n` +
     `export default module;\n`;
   return { text, extension: ".ts", mappings };
+}
+
+// The module's declared `_class`, read from its text: Nix would only report it
+// once the module is imported into an evaluation of the wrong class.
+function moduleClass(content) {
+  const m = /^\s*_class\s*=\s*"(nixos|darwin|homeManager)"\s*;/m.exec(content);
+  return m ? JSON.stringify(m[1]) : "never";
 }
 
 function lineStartsOf(s) {

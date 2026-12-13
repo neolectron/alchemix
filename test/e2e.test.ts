@@ -36,7 +36,7 @@ const sh = (
 const SSH_OPTS = (port: number) =>
   `-p ${port} -i .alchemix/ssh/id_ed25519 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR`;
 
-const ssh = (port: number, command: string) =>
+const ssh = (port: number, command: string, user = "root") =>
   sh("ssh", [
     "-n",
     "-i",
@@ -49,9 +49,15 @@ const ssh = (port: number, command: string) =>
     "UserKnownHostsFile=/dev/null",
     "-o",
     "LogLevel=ERROR",
-    "root@127.0.0.1",
+    `${user}@127.0.0.1`,
     command,
   ]).trim();
+/** Runs a command as alice on the laptop, with her home-manager profile on PATH. */
+const asAlice = (command: string) =>
+  ssh(LAPTOP, `export PATH=$HOME/.nix-profile/bin:$PATH; ${command}`, "alice");
+const ALICE_KEY = "~/.local/state/alchemix/secrets/claude/alchemix.claudeCode.apiKeyFile";
+const ALICE_PROFILE = "~/.local/state/nix/profiles/home-manager";
+const aliceGeneration = () => asAlice(`readlink -f ${ALICE_PROFILE}`);
 
 const alchemy = (args: string[], env: Record<string, string> = {}, ok = [0]) => {
   const out = sh("node_modules/.bin/alchemy", [...args, "--no-input", "--stage", STAGE], {
@@ -72,9 +78,8 @@ const generations = (port: number) =>
   ssh(port, "ls /nix/var/nix/profiles | grep -c '^system-' || true");
 /** HTTP status of the proxy as seen from the laptop ("000": nothing listens). */
 const proxyStatus = (port: number, withKey: boolean) =>
-  ssh(
-    LAPTOP,
-    `curl -s -m 5 -o /dev/null -w '%{http_code}' ${withKey ? `-H "Authorization: Bearer $(cat /var/lib/alchemix/secrets/claude/alchemix.claudeCode.apiKeyFile)"` : ""} http://192.168.77.10:${port}/v1/models || true`,
+  asAlice(
+    `curl -s -m 5 -o /dev/null -w '%{http_code}' ${withKey ? `-H "Authorization: Bearer $(cat ${ALICE_KEY})"` : ""} http://192.168.77.10:${port}/v1/models || true`,
   );
 /** Waits for a freshly (re)started proxy to listen on `port`. */
 const waitForProxy = (port: number) =>
@@ -85,8 +90,12 @@ const waitForProxy = (port: number) =>
 
 let server = "";
 let laptop = "";
+let alice = "";
+
+const linux = process.platform === "linux";
 
 beforeAll(() => {
+  if (!linux) return;
   sh("vm/down.sh", []);
   fs.rmSync(path.join(ROOT, ".alchemy"), { recursive: true, force: true });
   fs.rmSync(path.join(ROOT, ".alchemix", "e2e.log"), { force: true });
@@ -94,38 +103,47 @@ beforeAll(() => {
 });
 
 afterAll(() => {
-  if (!process.env.KEEP_VMS) sh("vm/down.sh", []);
+  if (linux && !process.env.KEEP_VMS) sh("vm/down.sh", []);
 });
 
-describe("Nix.Machine", () => {
-  test("create: both machines switch, the laptop reaches the server's proxy", () => {
+describe.skipIf(!linux)("Nix.Machine + Nix.Home on two NixOS VMs", () => {
+  test("create: the server runs the proxy, alice's home on the laptop reaches it", () => {
     const out = deploy();
     server = toplevelOf(out, "server");
     laptop = toplevelOf(out, "laptop");
-    // The laptop needs the server's address, unknown before the server
+    alice = toplevelOf(out, "alice");
+    // Alice's home needs the server's address, unknown before the server
     // exists, so it only starts once the server has switched.
-    expect(out.indexOf("[server] switching")).toBeLessThan(out.indexOf("[laptop] creating"));
+    expect(out.indexOf("[server] switching")).toBeLessThan(out.indexOf("[alice] creating"));
+    expect(out).toMatch(/\[alice\] activating \(none\) -> \S+ for alice on alice@127\.0\.0\.1/);
 
     expect(current(SERVER)).toBe(server);
     expect(current(LAPTOP)).toBe(laptop);
     expect(ssh(SERVER, "systemctl is-active cliproxyapi")).toBe("active");
-    // Cross-machine wiring: the laptop's module got the server's address.
-    expect(ssh(LAPTOP, "cat /etc/alchemix/inference.json")).toBe(
+    // Deployed as alice, not root: her profile, her files.
+    expect(aliceGeneration()).toBe(alice);
+    expect(ssh(LAPTOP, "stat -c %U /home/alice/.local/state/nix/profiles")).toBe("alice");
+    // Cross-machine wiring: alice's home-manager module got the server's address.
+    expect(asAlice("cat ~/.config/alchemix/inference.json")).toBe(
       '{"baseUrl":"http://192.168.77.10:8317"}',
     );
     waitForProxy(8317);
     expect(proxyStatus(8317, false)).toBe("401");
     expect(proxyStatus(8317, true)).toBe("200");
-    expect(ssh(LAPTOP, "claude --version")).toContain("Claude Code");
+    expect(asAlice("claude --version")).toContain("Claude Code");
+    // Not installed system-wide: only alice has it.
+    expect(ssh(LAPTOP, "command -v claude || echo none")).toBe("none");
   });
 
   test("the API key reaches both machines but never the Nix store", () => {
     const key = ssh(SERVER, "cat /var/lib/alchemix/secrets/cliproxy/alchemix.cliproxy.apiKeyFile");
     expect(key).toHaveLength(48);
-    expect(ssh(LAPTOP, "cat /var/lib/alchemix/secrets/claude/alchemix.claudeCode.apiKeyFile")).toBe(key);
+    expect(asAlice(`cat ${ALICE_KEY}`)).toBe(key);
+    expect(asAlice(`stat -c '%U %a' ${ALICE_KEY}`)).toBe("alice 600");
     for (const [port, top] of [
       [SERVER, server],
       [LAPTOP, laptop],
+      [LAPTOP, alice],
     ] as const) {
       const hits = ssh(
         port,
@@ -137,7 +155,7 @@ describe("Nix.Machine", () => {
 
   test("signatures: deployed paths carry the deployer's signature; unsigned paths are refused", () => {
     expect(ssh(SERVER, `nix path-info --sigs ${server}`)).toMatch(/\talchemix-1:/);
-    expect(ssh(LAPTOP, `nix path-info --sigs ${laptop}`)).toMatch(/\talchemix-1:/);
+    expect(ssh(LAPTOP, `nix path-info --sigs ${alice}`)).toMatch(/\talchemix-1:/);
     const unsigned = sh("nix-build", [
       "--no-out-link",
       "-E",
@@ -165,22 +183,24 @@ describe("Nix.Machine", () => {
     const out = deploy(["--force"]);
     expect(out).toMatch(/\[server\] unchanged: \S+ is already active, nothing to switch/);
     expect(out).toMatch(/\[laptop\] unchanged: \S+ is already active, nothing to switch/);
+    expect(out).toMatch(/\[alice\] unchanged: \S+ is already active for alice/);
+    expect(out).not.toContain("activating");
     expect(out).not.toContain("switching");
     expect(generations(SERVER)).toBe(before);
     expect(ssh(SERVER, "systemctl show -p ActiveEnterTimestampMonotonic cliproxyapi")).toBe(since);
   });
 
-  test("update: a new port re-deploys the server and, through the graph, the laptop", () => {
+  test("update: a new port re-deploys the server and, through the graph, alice's home", () => {
     const out = deploy([], { PROXY_PORT: "8318" });
     expect(out).toMatch(/\[server\] switching/);
-    expect(out).toMatch(/\[laptop\] switching/);
-    // The server's address is stable and the port is known at plan time, so
-    // the laptop's input is resolved up front and both deploy in parallel.
+    expect(out).toMatch(/\[alice\] activating/);
+    expect(out).toMatch(/\[laptop\] noop/); // nothing system-wide changes on the laptop
     server = toplevelOf(out, "server");
-    laptop = toplevelOf(out, "laptop");
+    alice = toplevelOf(out, "alice");
     expect(current(SERVER)).toBe(server);
     expect(current(LAPTOP)).toBe(laptop);
-    expect(ssh(LAPTOP, "cat /etc/alchemix/inference.json")).toBe(
+    expect(aliceGeneration()).toBe(alice);
+    expect(asAlice("cat ~/.config/alchemix/inference.json")).toBe(
       '{"baseUrl":"http://192.168.77.10:8318"}',
     );
     waitForProxy(8318);
@@ -198,7 +218,7 @@ describe("Nix.Machine", () => {
       );
       const out = deploy([], { PROXY_PORT: "8318" });
       expect(out).toMatch(/\[server\] update/);
-      expect(out).toMatch(/\[laptop\] noop/); // its input, the server's address, did not change
+      expect(out).toMatch(/\[alice\] noop/); // its input, the server's address, did not change
       expect(out).toMatch(/\[server\] switching/);
       expect(ssh(SERVER, "cat /etc/alchemix-base")).toBe("v2");
     } finally {
@@ -222,6 +242,7 @@ describe("Nix.Machine", () => {
     const detected = alchemy(["drift"], { PROXY_PORT: "8318" }, [2]);
     expect(detected).toMatch(/\[server\] update/);
     expect(detected).toMatch(/\[laptop\] noop/);
+    expect(detected).toMatch(/\[alice\] noop/);
     expect(current(SERVER)).toBe(booted(SERVER)); // detection alone changes nothing
 
     const repaired = alchemy(["drift", "--repair"], { PROXY_PORT: "8318" });
@@ -229,6 +250,26 @@ describe("Nix.Machine", () => {
     expect(current(SERVER)).toBe(server);
     expect(ssh(SERVER, "systemctl is-active cliproxyapi")).toBe("active");
     waitForProxy(8318);
+    expect(proxyStatus(8318, true)).toBe("200");
+  });
+
+  test("home drift: alice rolling back her own generation is detected, then repaired", () => {
+    // The generation before the port change still points at port 8317.
+    asAlice(
+      `prev=$(ls -d ${ALICE_PROFILE}-*-link | sort -V | tail -2 | head -1); $(readlink -f $prev)/activate >/dev/null`,
+    );
+    expect(aliceGeneration()).not.toBe(alice);
+    expect(asAlice("cat ~/.config/alchemix/inference.json")).toContain(":8317");
+
+    const detected = alchemy(["drift"], { PROXY_PORT: "8318" }, [2]);
+    expect(detected).toMatch(/\[alice\] update/);
+    expect(detected).toMatch(/\[server\] noop/);
+    expect(detected).toMatch(/\[laptop\] noop/);
+
+    const repaired = alchemy(["drift", "--repair"], { PROXY_PORT: "8318" });
+    expect(repaired).toMatch(/\[alice\] activating/);
+    expect(aliceGeneration()).toBe(alice);
+    expect(asAlice("cat ~/.config/alchemix/inference.json")).toContain(":8318");
     expect(proxyStatus(8318, true)).toBe("200");
   });
 
@@ -256,19 +297,20 @@ describe("Nix.Machine", () => {
     expect(current(SERVER)).toBe(server);
   });
 
-  test("remove a service: the laptop switches without Claude Code, its secret is deleted", () => {
+  test("remove a service: alice's home activates without Claude Code, her secret is deleted", () => {
     const out = deploy([], { PROXY_PORT: "8318", WITH_CLAUDE: "false" });
-    expect(out).toMatch(/\[laptop\/claude\] unbind/);
+    expect(out).toMatch(/\[alice\/claude\] unbind/);
     expect(out).toMatch(/\[server\] noop/);
-    expect(out).toMatch(/\[laptop\] switching/);
-    expect(ssh(LAPTOP, "command -v claude || echo none")).toBe("none");
-    expect(ssh(LAPTOP, "test -e /etc/alchemix/inference.json && echo present || echo gone")).toBe("gone");
-    expect(ssh(LAPTOP, "ls -A /var/lib/alchemix/secrets")).toBe("");
+    expect(out).toMatch(/\[laptop\] noop/);
+    expect(out).toMatch(/\[alice\] activating/);
+    expect(asAlice("command -v claude || echo none")).toBe("none");
+    expect(asAlice("test -e ~/.config/alchemix/inference.json && echo present || echo gone")).toBe("gone");
+    expect(asAlice("ls -A ~/.local/state/alchemix/secrets")).toBe("");
     expect(current(SERVER)).toBe(server);
     expect(ssh(SERVER, "systemctl is-active cliproxyapi")).toBe("active");
   });
 
-  test("destroy: both machines return to their base configuration, secrets removed", () => {
+  test("destroy: machines and alice's home return to their base, secrets removed", () => {
     alchemy(["destroy", "--yes"], { PROXY_PORT: "8318", WITH_CLAUDE: "false" });
     expect(current(SERVER)).toBe(booted(SERVER));
     expect(current(LAPTOP)).toBe(booted(LAPTOP));
@@ -276,7 +318,7 @@ describe("Nix.Machine", () => {
       "gone",
     );
     expect(ssh(SERVER, "ls -A /var/lib/alchemix/secrets")).toBe("");
-    expect(ssh(LAPTOP, "ls -A /var/lib/alchemix/secrets")).toBe("");
-    expect(ssh(LAPTOP, "command -v claude || echo none")).toBe("none");
+    expect(asAlice("ls -A ~/.local/state/alchemix/secrets")).toBe("");
+    expect(asAlice("command -v claude || echo none")).toBe("none");
   });
 });
