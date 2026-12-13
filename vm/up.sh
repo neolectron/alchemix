@@ -23,7 +23,6 @@ rm -f .alchemix/vms/*.qcow2
 for m in server laptop; do
   (cd .alchemix/vms && NIX_DISK_IMAGE="$PWD/$m.qcow2" setsid -f "./$m/bin/run-$m-vm" \
     </dev/null >"$m.log" 2>&1 3>&- 4>&- 5>&- 6>&- 7>&- 8>&- 9>&-)
-  sleep 2 # the server end of the private link must listen first
 done
 for port in 2201 2202; do
   for _ in $(seq 120); do
@@ -32,4 +31,9 @@ for port in 2201 2202; do
     sleep 2
   done
 done
+# Record each VM's SSH host key; the stack pins it (ssh.hostKey). Fresh
+# VMs get fresh keys, so this is trust-on-first-use for the test harness
+# only: a real machine's key comes from its own configuration.
+ssh-keyscan -t ed25519 -p 2201 127.0.0.1 2>/dev/null | grep -v '^#' | cut -d' ' -f2- >.alchemix/vms/server.hostkey
+ssh-keyscan -t ed25519 -p 2202 127.0.0.1 2>/dev/null | grep -v '^#' | cut -d' ' -f2- >.alchemix/vms/laptop.hostkey
 echo "VMs up"

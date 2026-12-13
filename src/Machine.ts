@@ -18,6 +18,11 @@ export interface SshTarget {
   user?: string;
   /** Private key used for SSH and `nix copy`. */
   identityFile?: string;
+  /**
+   * The machine's SSH host public key (`ssh-ed25519 AAAA…`). SSH refuses any
+   * other key, so a deploy never talks to an impostor.
+   */
+  hostKey: string;
 }
 
 export interface MachineProps {
@@ -91,14 +96,44 @@ export const Machine = Resource<Machine>("Nix.Machine");
 const ROOT = path.resolve(import.meta.dirname, "..");
 const SECRETS_DIR = "/var/lib/alchemix/secrets";
 
+/**
+ * A known_hosts file holding only the pinned host key, under a fixed alias,
+ * so the key is checked whatever host and port reach the machine.
+ */
+const knownHosts = (t: SshTarget) => {
+  const line = t.hostKey
+    .split("\n")
+    .map((l) => l.trim())
+    .find((l) => /^(ssh-|ecdsa-|sk-)/.test(l));
+  if (line === undefined) throw new Error(`not an SSH public key: ${JSON.stringify(t.hostKey)}`);
+  const key = line.split(/\s+/).slice(0, 2).join(" ");
+  const file = path.join(
+    ROOT,
+    ".alchemix",
+    "known_hosts",
+    createHash("sha256").update(key).digest("hex").slice(0, 16),
+  );
+  if (!fs.existsSync(file)) {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, `alchemix-machine ${key}\n`);
+  }
+  return file;
+};
+
 const sshArgs = (t: SshTarget) => [
   "-p",
   String(t.port ?? 22),
   ...(t.identityFile ? ["-i", path.resolve(t.identityFile)] : []),
   "-o",
-  "StrictHostKeyChecking=no",
+  "StrictHostKeyChecking=yes",
   "-o",
-  "UserKnownHostsFile=/dev/null",
+  `UserKnownHostsFile=${knownHosts(t)}`,
+  "-o",
+  "HostKeyAlias=alchemix-machine",
+  "-o",
+  "ConnectTimeout=10",
+  "-o",
+  "ServerAliveInterval=15",
   "-o",
   "LogLevel=ERROR",
   "-o",
@@ -108,7 +143,17 @@ const sshArgs = (t: SshTarget) => [
 const destination = (t: SshTarget) => `${t.user ?? "root"}@${t.host}`;
 
 const ssh = (t: SshTarget, command: string, input?: string) =>
-  run("ssh", [...sshArgs(t), destination(t), command], { input });
+  run("ssh", [...sshArgs(t), destination(t), command], { input }).pipe(
+    Effect.mapError(
+      (e) =>
+        new NixError({
+          command: e.command,
+          message: /exited with 255/.test(e.message)
+            ? `cannot reach ${destination(t)} on port ${t.port ?? 22} over SSH: ${e.message.replace(/^ssh exited with 255: /, "")}`
+            : e.message,
+        }),
+    ),
+  );
 
 const shellQuote = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`;
 

@@ -232,8 +232,44 @@ describe("Nix.Machine", () => {
     expect(proxyStatus(8318, true)).toBe("200");
   });
 
+  test("host key: a machine presenting another key is refused before anything runs", () => {
+    const file = path.join(ROOT, ".alchemix", "vms", "server.hostkey");
+    const real = fs.readFileSync(file, "utf8");
+    const impostor = fs.readFileSync(path.join(ROOT, ".alchemix", "vms", "laptop.hostkey"), "utf8");
+    try {
+      fs.writeFileSync(file, impostor);
+      const r = spawnSync("npx", ["alchemy", "deploy", "--yes", "--force", "--no-input", "--stage", STAGE], {
+        cwd: ROOT,
+        encoding: "utf8",
+        env: { ...process.env, NODE_OPTIONS: "--import ./src/register.mjs", PROXY_PORT: "8318" },
+      });
+      const output = r.stdout + r.stderr;
+      expect(r.status).not.toBe(0);
+      expect(output).toContain("cannot reach root@127.0.0.1 on port 2201 over SSH");
+      expect(output).toContain("Host key verification failed");
+    } finally {
+      fs.writeFileSync(file, real);
+    }
+    expect(current(SERVER)).toBe(server);
+    // With the right key back, deploying works again and switches nothing.
+    expect(deploy([], { PROXY_PORT: "8318" })).not.toContain("switching");
+    expect(current(SERVER)).toBe(server);
+  });
+
+  test("remove a service: the laptop switches without Claude Code, its secret is deleted", () => {
+    const out = deploy([], { PROXY_PORT: "8318", WITH_CLAUDE: "false" });
+    expect(out).toMatch(/\[laptop\/claude\] unbind/);
+    expect(out).toMatch(/\[server\] noop/);
+    expect(out).toMatch(/\[laptop\] switching/);
+    expect(ssh(LAPTOP, "command -v claude || echo none")).toBe("none");
+    expect(ssh(LAPTOP, "test -e /etc/alchemix/inference.json && echo present || echo gone")).toBe("gone");
+    expect(ssh(LAPTOP, "ls -A /var/lib/alchemix/secrets")).toBe("");
+    expect(current(SERVER)).toBe(server);
+    expect(ssh(SERVER, "systemctl is-active cliproxyapi")).toBe("active");
+  });
+
   test("destroy: both machines return to their base configuration, secrets removed", () => {
-    alchemy(["destroy", "--yes"], { PROXY_PORT: "8318" });
+    alchemy(["destroy", "--yes"], { PROXY_PORT: "8318", WITH_CLAUDE: "false" });
     expect(current(SERVER)).toBe(booted(SERVER));
     expect(current(LAPTOP)).toBe(booted(LAPTOP));
     expect(ssh(SERVER, "systemctl cat cliproxyapi >/dev/null 2>&1 && echo present || echo gone")).toBe(
