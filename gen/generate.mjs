@@ -42,7 +42,7 @@ const evalJson = (name, file, args) => {
   const cached = path.join(CACHE, `${name}-${pinHash}.json`);
   if (!fs.existsSync(cached)) {
     const t = Date.now();
-    fs.writeFileSync(cached, sh("nix-instantiate", ["--eval", "--strict", "--json", file, ...args]));
+    fs.writeFileSync(cached, sh("nix-instantiate", ["--eval", "--read-write-mode", "--strict", "--json", file, ...args]));
     console.error(`evaluated ${name} in ${((Date.now() - t) / 1000).toFixed(1)}s`);
   }
   return JSON.parse(fs.readFileSync(cached, "utf8"));
@@ -182,7 +182,7 @@ const genFlakes = () => {
   let configsT = `/** Whole configurations each flake defines (adopt them with Nix.Machine / Nix.Home). */\nexport interface FlakeConfigurations {\n`;
   for (const name of Object.keys(lock)) {
     const info = JSON.parse(
-      sh("nix-instantiate", [...flags, "--eval", "--strict", "--json", "gen/flake-info.nix", "--arg", "flake", flakeExpr(lock, name)]),
+      sh("nix-instantiate", [...flags, "--eval", "--read-write-mode", "--strict", "--json", "gen/flake-info.nix", "--arg", "flake", flakeExpr(lock, name)]),
     );
     Object.assign(lock[name], info);
     flakesT += `  readonly ${key(name)}: { ${info.packages.map((p) => `readonly ${key(p)}: Package;`).join(" ")} };\n`;

@@ -48,7 +48,7 @@ const drvs = (flake: string, features?: string) => {
   const out: Record<string, string> = {};
   for (const [k, [attr, o]] of Object.entries(KIND)) {
     for (const n of lock[flake][`${k}Configurations`] as string[]) {
-      const r = spawnSync("nix-instantiate", [...NIX, "--eval", "--json", "-E", `(${outputs}).${attr}.${JSON.stringify(n)}.${o}.drvPath`], {
+      const r = spawnSync("nix-instantiate", [...NIX, "--eval", "--read-write-mode", "--json", "-E", `(${outputs}).${attr}.${JSON.stringify(n)}.${o}.drvPath`], {
         cwd: ROOT,
         encoding: "utf8",
         maxBuffer: 1 << 28,

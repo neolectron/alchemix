@@ -40,7 +40,7 @@ const info: {
   files: Array<{ file: string; path: string; features: Record<string, string[]> }>;
   order: Record<string, Record<string, string[]>>;
 } = JSON.parse(
-  nix(["--eval", "--strict", "--json", "import/defs.nix", "--argstr", "url", url]),
+  nix(["--eval", "--read-write-mode", "--strict", "--json", "import/defs.nix", "--argstr", "url", url]),
 );
 
 const OUT = path.join(ROOT, "features", flakeName);
