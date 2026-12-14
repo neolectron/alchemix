@@ -173,6 +173,8 @@ const genFlakes = () => {
           ? previous[name].url
           : JSON.parse(sh("nix", [...flags, "flake", "metadata", "--json", ref])).url,
       };
+    // The source in the store (fetched now): files that aren't Nix are read from it.
+    if (lock[name].url) lock[name].storePath = JSON.parse(sh("nix", [...flags, "flake", "prefetch", "--json", lock[name].url])).storePath;
   }
   let s = header("gen/flakes.json (locked in generated/flakes.lock.json)");
   s += `import type { FlakeModule, Package } from "../src/nix.ts";\n\n`;

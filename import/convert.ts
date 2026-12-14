@@ -1,15 +1,18 @@
 /**
- * Nix -> TypeScript for module bodies. Values with a TypeScript form become
- * it (literals, attrsets, lists, `pkgs.x`, lib.mkDefault…); anything else is
- * kept verbatim as `raw("…")`. The scope is preserved by the caller (same
- * formals and `let`s), so raw text means what it meant in the original.
+ * Nix -> TypeScript, for whole files. Every construct has a TypeScript form
+ * (src/nix.ts): literals, attrsets, lists, `pkgs.x`, lib.mkDefault…, and
+ * variables (`v.x`), functions (`lam`), `let`, `with`, operators, calls.
+ * Variables keep their Nix scoping, so the result means exactly the
+ * original. `raw("…")` is left only for what has no form.
  */
-import { type Node, text } from "./parse.ts";
+import { type Bind, type Node, text } from "./parse.ts";
 
 const unparen = (n: Node): Node => (n.t === "paren" ? unparen(n.e) : n);
 
 export interface Stats {
   typed: number;
+  /** References to Nix variables (`v.x`), resolved by Nix's scoping. */
+  refs: number;
   raw: number;
   rawChars: number;
 }
@@ -17,9 +20,9 @@ export interface Stats {
 export class Converter {
   readonly src: string;
   readonly packages: Set<string>;
-  readonly stats: Stats = { typed: 0, raw: 0, rawChars: 0 };
+  readonly stats: Stats = { typed: 0, refs: 0, raw: 0, rawChars: 0 };
   /** Helpers the generated code uses (for its import line). */
-  readonly used = new Set<string>(["raw"]);
+  readonly used = new Set<string>();
   constructor(src: string, packages: Set<string>) {
     this.src = src;
     this.packages = packages;
@@ -82,16 +85,33 @@ export class Converter {
     return out + text(this.src, { s: [at, n.s[1]] });
   }
 
+  /** Raw count per node kind (what is left to convert). */
+  readonly rawKinds: Record<string, number> = {};
+
   raw(n: Node): string {
+    const k = n.t === "app" ? `app:${this.headName(n)}` : n.t === "op" ? `op:${n.op}` : n.t;
+    this.rawKinds[k] = (this.rawKinds[k] ?? 0) + 1;
     const t = this.print(n);
     this.stats.raw++;
     this.stats.rawChars += t.length;
+    this.used.add("raw");
     return `raw(${JSON.stringify(t)})`;
   }
 
   typed(code: string) {
     this.stats.typed++;
     return code;
+  }
+
+  /** Name of an application's head, for stats: `lib.x`, `pkgs.x`, `f`. */
+  headName(n: Node): string {
+    const f = unparen(this.spine(n)[0]!);
+    if (f.t === "id") return f.v;
+    if (f.t === "select") {
+      const e = unparen(f.e);
+      return `${e.t === "id" ? e.v : "?"}.${f.path.map((k) => ("static" in k ? k.static : "${}")).join(".")}`;
+    }
+    return f.t;
   }
 
   /** `lib.<fn>` with `lib` bound by the scope (the module's own `lib`). */
@@ -156,8 +176,67 @@ export class Converter {
     return `nix\`${s}\``;
   }
 
+  /** A JS property name: `a` or `"a-b"`. */
   key(k: string) {
-    return /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(k) ? k : JSON.stringify(k);
+    return /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(k) && k !== "__proto__" ? k : JSON.stringify(k);
+  }
+
+  /** `v.name` / `v["name"]` and further static attribute names. */
+  refCode(names: string[]) {
+    this.used.add("v");
+    this.stats.refs++;
+    return `v${names.map((k) => (/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(k) ? `.${k}` : `[${JSON.stringify(k)}]`)).join("")}`;
+  }
+
+  /** `a.b.c` (a variable and static names) as its names, if it is one. */
+  staticChain(n: Node, bound: Set<string>): string[] | undefined {
+    n = unparen(n);
+    if (n.t === "id") return ["true", "false", "null"].includes(n.v) && !bound.has(n.v) ? undefined : [n.v];
+    if (n.t === "select" && !n.or && n.path.every((k) => "static" in k)) {
+      const base = this.staticChain(n.e, bound);
+      return base && [...base, ...n.path.map((k) => (k as { static: string }).static)];
+    }
+  }
+
+  call(name: string, args: string[]) {
+    this.used.add(name);
+    return `${name}(${args.join(", ")})`;
+  }
+
+  /** Names bound by a lambda's arguments or a `let`. */
+  static formalNames(n: Extract<Node, { t: "lambda" }>) {
+    return [...(n.formals?.map((f) => f.name) ?? []), ...(n.arg ? [n.arg] : [])];
+  }
+
+  /**
+   * Bindings of a `let` / attrset as TS `[name, value]` pairs or object
+   * entries; undefined when one can't be expressed (multi-part names).
+   */
+  binds(bs: Bind[], bound: Set<string>, asObject: boolean): string[] | undefined {
+    const out: string[] = [];
+    for (const b of bs) {
+      if (b.t === "inherit") {
+        for (const name of b.names) {
+          const from = b.from && unparen(b.from);
+          const chain = from && this.staticChain(from, bound);
+          const value = chain
+            ? this.refCode([...chain, name])
+            : b.from
+              ? this.call("sel", [this.conv(b.from, bound), JSON.stringify(name)])
+              : (this.used.add("inherited"), "inherited");
+          this.stats.typed++;
+          out.push(asObject ? `${this.key(name)}: ${value}` : `[${JSON.stringify(name)}, ${value}]`);
+        }
+        continue;
+      }
+      if (b.path.length !== 1) return;
+      const k = b.path[0]!;
+      if (!("static" in k) && !asObject) return;
+      const name = "static" in k ? (asObject ? this.key(k.static) : JSON.stringify(k.static)) : `[${this.call("dyn", [this.conv(k.dynamic, bound)])}]`;
+      const value = this.conv(b.value, bound);
+      out.push(asObject ? `${name}: ${value}` : `[${name}, ${value}]`);
+    }
+    return out;
   }
 
   conv(n: Node, bound: Set<string>): string {
@@ -169,64 +248,99 @@ export class Converter {
       case "int":
         return this.typed(String(n.v));
       case "float":
-        // 1.0 is a float in Nix but an integer once in JavaScript.
-        return Number.isInteger(n.v) ? this.raw(n) : this.typed(String(n.v));
+        return this.typed(this.call("float", [JSON.stringify(text(this.src, n))]));
       case "str":
         if (n.parts.every((p) => typeof p === "string")) return this.typed(JSON.stringify(n.parts.join("")));
         return this.typed(this.template(n.parts, bound));
       case "id":
-        if (n.v === "true" || n.v === "false" || n.v === "null") {
-          if (!bound.has(n.v)) return this.typed(n.v);
-        }
-        return this.raw(n);
+        if ((n.v === "true" || n.v === "false" || n.v === "null") && !bound.has(n.v)) return this.typed(n.v);
+        return this.refCode([n.v]);
+      case "path":
+        return this.typed(this.pathCode(n.v, this.inSrc));
       case "list":
         return `[${n.items.map((i) => this.conv(i, bound)).join(", ")}]`;
       case "attrs": {
-        if (n.rec) return this.raw(n);
+        const inner = new Set(bound);
+        if (n.rec) for (const b of n.binds) b.t === "inherit" ? b.names.forEach((x) => inner.add(x)) : "static" in b.path[0]! && inner.add(b.path[0].static);
         const entries: string[] = [];
         for (const b of n.binds) {
-          if (b.t === "inherit") {
-            for (const name of b.names) {
-              entries.push(`${this.key(name)}: ${b.from ? `raw(${JSON.stringify(`(${this.print(b.from)}).${/^[A-Za-z_][A-Za-z0-9_'-]*$/.test(name) ? name : JSON.stringify(name)}`)})` : `raw(${JSON.stringify(name)})`}`);
-              this.stats.raw++;
-            }
-            continue;
-          }
-          if (b.path.length !== 1) return this.raw(n); // normalized output nests; be safe
-          const k = b.path[0]!;
-          const name = "static" in k ? this.key(k.static) : (this.used.add("dyn"), `[dyn(${JSON.stringify(this.print(k.dynamic))})]`);
-          entries.push(`${name}: ${this.conv(b.value, bound)}`);
+          // `src = …`: a package's sources, read from the original files.
+          const wasSrc = this.inSrc;
+          if (b.t === "bind" && b.path.length === 1 && "static" in b.path[0]! && b.path[0].static === "src") this.inSrc = true;
+          const e = this.binds([b], inner, true);
+          this.inSrc = wasSrc;
+          if (!e) return this.raw(n);
+          entries.push(...e);
         }
-        return `{ ${entries.join(", ")} }`;
+        const obj = `{ ${entries.join(", ")} }`;
+        return n.rec ? this.call("rec", [obj]) : obj;
       }
       case "select": {
-        const e = n.e.t === "paren" ? n.e.e : n.e;
-        if (!n.or && e.t === "id" && e.v === "pkgs" && n.path.length === 1 && "static" in n.path[0]! && this.packages.has(n.path[0].static)) {
+        const e = unparen(n.e);
+        const statics = n.path.every((k) => "static" in k) ? n.path.map((k) => (k as { static: string }).static) : undefined;
+        if (!n.or && e.t === "id" && e.v === "pkgs" && statics?.length === 1 && this.packages.has(statics[0]!)) {
           this.used.add("pkgs");
-          const k = n.path[0].static;
-          return this.typed(/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(k) ? `pkgs.${k}` : `pkgs[${JSON.stringify(k)}]`);
+          return this.typed(/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(statics[0]!) ? `pkgs.${statics[0]}` : `pkgs[${JSON.stringify(statics[0])}]`);
         }
-        return this.raw(n);
+        const keys = n.path.map((k) => ("static" in k ? JSON.stringify(k.static) : this.conv(k.dynamic, bound)));
+        if (n.or) return this.call("selOr", [this.conv(n.e, bound), `[${keys.join(", ")}]`, this.conv(n.or, bound)]);
+        if (statics && e.t === "id" && !["true", "false", "null"].includes(e.v)) return this.refCode([e.v, ...statics]);
+        return this.call("sel", [this.conv(n.e, bound), ...keys]);
       }
+      case "has":
+        return this.call("has", [this.conv(n.e, bound), ...n.path.map((k) => ("static" in k ? JSON.stringify(k.static) : this.conv(k.dynamic, bound)))]);
       case "with": {
         // `with pkgs; [ a b ]`: only when every item is a package by name, not bound in scope.
-        const env = n.env.t === "paren" ? n.env.e : n.env;
-        const body = n.body.t === "paren" ? n.body.e : n.body;
+        const env = unparen(n.env);
+        const body = unparen(n.body);
         if (env.t === "id" && env.v === "pkgs" && body.t === "list") {
-          const names = body.items.map((i) => (i.t === "paren" ? i.e : i)).map((i) => (i.t === "id" ? i.v : undefined));
+          const names = body.items.map(unparen).map((i) => (i.t === "id" ? i.v : undefined));
           if (names.every((x) => x && !bound.has(x) && this.packages.has(x))) {
             this.used.add("pkgs");
             return `[${names.map((x) => this.typed(/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(x!) ? `pkgs.${x}` : `pkgs[${JSON.stringify(x)}]`)).join(", ")}]`;
           }
         }
-        return this.raw(n);
+        return this.call("withScope", [this.conv(n.env, bound), this.conv(n.body, bound)]);
       }
       case "op":
         if (n.op === "+") {
           const parts = this.concat(n);
           if (parts) return this.typed(this.template(parts, bound));
         }
-        return this.raw(n);
+        {
+          // `./. + "/bin/x"`: a directory used to reach the files under it
+          // (package sources), read from the original files like `src`.
+          const wasSrc = this.inSrc;
+          if (n.op === "+" && unparen(n.l).t === "path") this.inSrc = true;
+          const l = this.conv(n.l, bound);
+          this.inSrc = wasSrc;
+          return this.call("op", [l, JSON.stringify(n.op), this.conv(n.r, bound)]);
+        }
+      case "not":
+        return this.call("not", [this.conv(n.e, bound)]);
+      case "neg":
+        return this.call("neg", [this.conv(n.e, bound)]);
+      case "if":
+        return this.call("ifElse", [this.conv(n.cond, bound), this.conv(n.then, bound), this.conv(n.else, bound)]);
+      case "assert":
+        return this.call("assertThen", [this.conv(n.cond, bound), this.conv(n.body, bound)]);
+      case "lambda": {
+        const inner = new Set([...bound, ...Converter.formalNames(n)]);
+        let params: string;
+        if (!n.formals) params = JSON.stringify(n.arg);
+        else {
+          const fs = n.formals.map((f) => (f.default ? `[${JSON.stringify(f.name)}, ${this.conv(f.default, inner)}]` : JSON.stringify(f.name)));
+          params = `{ formals: [${fs.join(", ")}]${n.ellipsis ? ", ellipsis: true" : ""}${n.arg ? `, at: ${JSON.stringify(n.arg)}` : ""} }`;
+        }
+        return this.call("lam", [params, this.conv(n.body, inner)]);
+      }
+      case "let": {
+        const inner = new Set(bound);
+        for (const b of n.binds) b.t === "inherit" ? b.names.forEach((x) => inner.add(x)) : "static" in b.path[0]! && inner.add(b.path[0].static);
+        const bs = this.binds(n.binds, inner, false);
+        if (!bs) return this.raw(n);
+        return this.call("letIn", [`[${bs.join(", ")}]`, this.conv(n.body, inner)]);
+      }
       case "app": {
         const [f, ...args] = this.spine(n);
         const fn = this.libFn(f!, bound);
@@ -237,19 +351,23 @@ export class Converter {
         if (fn === "mkOverride" && args.length === 2) return this.helper("mkOverride", args, bound);
         if (fn === "mkIf" && args.length === 2) return this.helper("mkIf", args, bound);
         if (fn === "mkMerge" && args.length === 1) return this.helper("mkMerge", args, bound);
-        if (fn === "builtins.fromJSON" && args.length === 1 && unparen(args[0]!).t === "str" && /^[0-9.eE+-]+$/.test(String((unparen(args[0]!) as { parts: unknown[] }).parts[0]))) {
-          const lit = unparen(args[0]!);
-          const v = lit.t === "str" ? String(lit.parts[0]) : "";
-          // An integer-valued float would become an int once in JavaScript.
-          if (Number.isInteger(Number(v))) return this.raw(n);
-          return this.typed(String(Number(v)) === v.replace(/^0+(?=\d)/, "") ? String(Number(v)) : `raw(${JSON.stringify(v)})`);
+        const lit = args.length === 1 ? unparen(args[0]!) : undefined;
+        if (fn === "builtins.fromJSON" && lit?.t === "str" && lit.parts.length === 1 && /^[0-9.eE+-]+$/.test(String(lit.parts[0]))) {
+          // A float literal marked by floats.ts: kept exactly as written.
+          return this.typed(this.call("float", [JSON.stringify(String(lit.parts[0]))]));
         }
-        return this.raw(n);
+        return this.call("call", [this.conv(f!, bound), ...args.map((a) => this.conv(a, bound))]);
       }
       default:
         return this.raw(n);
     }
   }
+
+  /** Inside a `src = …` value: paths are package sources (original files). */
+  inSrc = false;
+
+  /** How an absolute path from `--parse` is written; set by the importer. */
+  pathCode: (abs: string, inSrc: boolean) => string = (abs) => this.call("path", [JSON.stringify(abs)]);
 
   helper(name: string, args: Node[], bound: Set<string>) {
     this.used.add(name);

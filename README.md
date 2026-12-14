@@ -196,59 +196,70 @@ home-manager) evaluate to **exactly** the flake's own derivation. A config
 that is broken upstream (astahmer's `workstation` builds a Swift package during
 evaluation, and it fails) fails the same way through alchemix.
 
-**2. Import.** `pnpm import <flake>` converts every
-`flake.modules.<class>.<name>` of a flake-parts flake to TypeScript under
-`features/<flake>/`, one `.ts` per `.nix` file
-([import/](import)): a Nix parser over `nix-instantiate --parse`, typed
-output (`pkgs.x`, `mkDefault`, `mkIf`, `mkOrder`, `` nix`…${x}` ``, attrsets,
-lists) and `raw("…")` for the rest, with the original scope kept (same
-arguments and `let`s, flake-parts' own `config`/`inputs` through a debug
-re-evaluation), so raw Nix means exactly what it meant.
+**2. Import.** `pnpm import <flake>` converts **every `.nix` file** of a
+flake to TypeScript under `features/<flake>/`, one `.ts` per `.nix`:
+`flake.nix`, hosts, flake-parts features, plain module files
+(`imports = [ ./hardware-configuration.nix ]`), packages. Any layout, not
+only flake-parts. [import/](import): a Nix parser over
+`nix-instantiate --parse`, then every construct gets its TypeScript form
+([src/nix.ts](src/nix.ts)):
 
-| Flake | Features imported | Typed values | Raw values |
-|---|---|---|---|
-| neolectron/nixfiles | 60/60 | 936 | 214 |
-| Vincent-HD/.nixfiles | 90/90 | 1,309 | 502 |
-| astahmer/nixfiles | 41/41 | 650 | 435 |
-| Christopher2K/nix-config | 67/67 | 385 | 169 |
+| Nix | TypeScript |
+|---|---|
+| `pkgs.eza`, `lib.mkDefault x`, `lib.mkIf c x` | `pkgs.eza`, `mkDefault(x)`, `mkIf(c, x)` (typed packages) |
+| `config.home.homeDirectory`, `inputs.self` | `v.config.home.homeDirectory`, `v.inputs.self` |
+| `{ pkgs, lib, ... }: body`, `x: body` | `lam({ formals: ["pkgs", "lib"], ellipsis: true }, body)`, `lam("x", body)` |
+| `let a = 1; inherit (x) b; in body` | `letIn([["a", 1], ["b", v.x.b]], body)` |
+| `f a b`, `a // b`, `if c then t else e` | `call(v.f, a, b)`, `op(a, "//", b)`, `ifElse(c, t, e)` |
+| `"${x}/bin"`, `./hardware.nix`, `./assets/x.png` | `` nix`${v.x}/bin` ``, `path("./hardware.nix")`, `source("assets/x.png")` |
 
-[test/import.test.ts](test/import.test.ts): with **every** feature replaced by
-its TypeScript version, every configuration of each flake is the same
-derivation; changing one TypeScript feature does change the system (the
-override is real).
+Variables (`v.x`) render back to the same names, so Nix's own scoping
+resolves them: the TypeScript means exactly what the Nix did. Non-Nix files
+(assets, package sources) are read from the flake's locked source.
+`features/<flake>/index.ts` assembles the files as a flake (`typescriptFlake`):
+rendered to `.alchemix/flakes/<flake>-<hash>/` and evaluated with the flake's
+own locked inputs ([nix/tree.nix](nix/tree.nix)). Its configurations deploy
+like any other:
+
+```ts
+import { flake } from "./features/nixfiles/index.ts";
+yield* Nix.Machine("frostbit", { adopt: flake.configuration("nixos", "frostbit") });
+```
+
+| Flake | `.nix` files → `.ts` | Typed values | Variable references | Raw Nix left |
+|---|---|---|---|---|
+| neolectron/nixfiles | 76 | 1,705 | 733 | 0 |
+| Vincent-HD/.nixfiles | 110 | 2,805 | 1,930 | 0 |
+| astahmer/nixfiles | 84 | 2,143 | 1,715 | 0 |
+| Christopher2K/nix-config | 62 | 1,300 | 834 | 0 |
+
+(The previous importer handled only flake-parts features and left 214 / 502 /
+435 / 169 values as `raw("…")`; hosts and plain module files stayed Nix.)
+
+[test/import.test.ts](test/import.test.ts): for each flake, every file is
+TypeScript with no raw Nix left, and **every configuration** (NixOS,
+nix-darwin, home-manager) built from the TypeScript is **the same
+derivation** as the flake's own. A control changes the TypeScript (release
+strings) and the systems change, so the TypeScript is really what gets built.
 
 Getting identical hashes meant matching Nix exactly where it is subtle:
 - **Floats**: `--parse` prints `1.0` as `1`; float literals are marked before parsing.
 - **Interpolation**: `"${path}/x"` prints as `path + "/x"`, which is path
   concatenation once re-parsed (a different store path); interpolated strings
   are marked and rebuilt. A literal `''${` prints as `"$" + "{"` and must stay literal.
-- **Merge order**: flake-parts nests each definition three `imports` deep and
-  merges a feature's files in its own order; the importer reads that order from
-  the flake itself.
+- **Paths**: a `.nix` file or a directory of modules stays relative (it is
+  TypeScript too); a package's sources (`src = ./.`, `./. + "/bin/x"`) and
+  assets come from the original files, or their hash would change.
+- **Import-from-derivation** needs `--read-write-mode` on a fresh store.
 
 ## Porting a real config: `neolectron/nixfiles`' frostbit
 
-[hosts/frostbit.ts](hosts/frostbit.ts) is `hosts/frostbit/default.nix` in
-TypeScript: the feature list (checked against what the flake exports), the
-user, the home-manager wiring. Features come from the flake as they are
-(`flakeModules.nixfiles.nixos.terminal`) or from TypeScript, one at a time:
-[locale, steam, chrome, utility-apps](features/nixfiles/) are rewritten with
-`nixosModule()` / `homeModule()`, and now all 60 features come from `pnpm import nixfiles`.
-
-[test/frostbit.test.ts](test/frostbit.test.ts) proves it's the same machine:
-the TypeScript version evaluates to **the same derivation** as
-`nixosConfigurations.frostbit` (the system running on frostbit today), with
-and without the four rewritten features. Nothing is built or activated.
-
-Things that had to match for the hash to be identical:
-- **The flake's own nixpkgs** via `lib.nixosSystem` (`nixpkgs: flakeInput(...)`),
-  and inputs that `follows` the nixfiles lock instead of new versions.
-- **Module nesting.** flake-parts wraps each `flake.modules.<class>.<name>`
-  three `imports` deep, and the module system merges lists (`home.packages`)
-  in breadth-first order. A rewritten feature one level shallower moved four
-  packages in `home-manager-path`. `homeModule()` mirrors the nesting.
-- Option types of flake modules are generated too ([gen/types.json](gen/types.json)):
-  `home-manager.*` and `programs.nix-index-database.*` are typed.
+`pnpm import nixfiles` turned the whole repository into TypeScript
+([features/nixfiles/](features/nixfiles)), the host included
+([hosts/frostbit/default.ts](features/nixfiles/hosts/frostbit/default.ts)).
+[test/frostbit.test.ts](test/frostbit.test.ts) deploys it as a `Nix.Machine`
+and checks it is **the same derivation** as `nixosConfigurations.frostbit`,
+the system running on frostbit today. Nothing is built or activated.
 
 ## Typed `.nix` modules
 
@@ -358,7 +369,7 @@ Then it runs the real `alchemy` CLI against them:
 | remove a service | Dropping `ClaudeCode` from the stack: `[alice/claude] unbind`, alice's home re-activates without it, her secret is deleted, both machines `noop`. |
 | destroy | Both machines back on their booted base system, alice's home back to an empty generation. Service unit gone, secrets removed, `claude` gone. |
 
-Last local run: **45/45 passed** (VM e2e, type/LSP tests, adoption of 10 configs, import proofs for 4 flakes).
+Last local run: **all passed** (VM e2e, type/LSP tests, adoption of 10 configs, import proofs for 4 flakes).
 
 ### macOS: nix-darwin + home-manager on the runner
 
@@ -390,4 +401,7 @@ locally, starting from a Mac that has never run nix-darwin:
 - **Accounts/logins** (`Claude.Account` from the tweet) aren't implemented. Here the "account" is a random API key.
 - **Host keys of the test VMs** are recorded by `vm/up.sh` with `ssh-keyscan` (trust on first use). A real machine's key should come from its own configuration.
 - **Base configuration** is passed as a file path. A real machine would need its hardware config, and `delete` returns to that base instead of uninstalling anything else.
+- **Imported files are structured, not option-typed.** No raw Nix is left, but a module body is not yet checked against the NixOS / home-manager option types (third-party modules like niri or nixvim have no generated types), and `v.x` references are untyped.
+- **Non-Nix files stay in the original repo.** Assets and package sources (`src = ./.`) are read from the flake's locked source, not copied here; the `.nix` around them is TypeScript and editable.
+- **The importer needs a locked flake** (gen/flakes.json); a local checkout must be added as a `path:` / `git+file:` input first.
 - Built on `alchemy@2.0.0-beta.88`; provider APIs may change.
