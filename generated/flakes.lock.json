@@ -3,6 +3,7 @@
     "ref": "github:peachey2k2/0fetch",
     "url": "github:peachey2k2/0fetch/780382918d4c470bb9256312f725e1099d4cc5d8?narHash=sha256-K5QOFeBYxRC/ksSIcyQZZgZJfHt2vvCCYm/HPiIGY4Y%3D",
     "storePath": "/nix/store/zda4l6q5k1wp926ya1xwjs74h4svjlch-source",
+    "darwin": [],
     "darwinConfigurations": [],
     "homeConfigurations": [],
     "homeManager": [],
@@ -16,6 +17,7 @@
     "ref": "github:neolectron/nixfiles",
     "url": "github:neolectron/nixfiles/de70de457093f8ea1c803591ed32c0d10d87780a?narHash=sha256-%2BK5eKdqUOWJSB9g5gp1pv7//YvXbkaADplHXxE70AEs%3D",
     "storePath": "/nix/store/zd7gls2chl501cysdapw6qc5j0ikhrcz-source",
+    "darwin": [],
     "darwinConfigurations": [],
     "homeConfigurations": [],
     "homeManager": [
@@ -107,6 +109,7 @@
   },
   "nixfiles-nixpkgs": {
     "follows": "nixfiles/nixpkgs",
+    "darwin": [],
     "darwinConfigurations": [],
     "homeConfigurations": [],
     "homeManager": [],
@@ -119,6 +122,10 @@
   },
   "home-manager": {
     "follows": "nixfiles/home-manager",
+    "darwin": [
+      "default",
+      "home-manager"
+    ],
     "darwinConfigurations": [],
     "homeConfigurations": [],
     "homeManager": [],
@@ -143,6 +150,10 @@
   },
   "nix-index-database": {
     "follows": "nixfiles/nix-index-database",
+    "darwin": [
+      "default",
+      "nix-index"
+    ],
     "darwinConfigurations": [],
     "homeConfigurations": [],
     "homeManager": [
@@ -171,6 +182,20 @@
     "ref": "git+https://github.com/Vincent-HD/.nixfiles?lfs=1",
     "url": "git+https://github.com/Vincent-HD/.nixfiles?lfs=1&ref=refs/heads/master&rev=2c0f2fb66478cc1520803cd395d356f2296f6b23",
     "storePath": "/nix/store/mzrxnpzaylcsfdpmwar5mnmh0dcsdqi9-source",
+    "darwin": [
+      "agentCodex",
+      "deskflow",
+      "equibop",
+      "fonts",
+      "ghostty",
+      "homebrew",
+      "kdenlive",
+      "libreoffice",
+      "macbookProConfiguration",
+      "macosDefaults",
+      "portless",
+      "rustdesk"
+    ],
     "darwinConfigurations": [
       "vincent-macbook-pro"
     ],
@@ -304,6 +329,7 @@
     "ref": "github:astahmer/nixfiles",
     "url": "github:astahmer/nixfiles/a496f71e06e079a65ebb3a38633507063fd7eb05?narHash=sha256-Yj6LyL7Oz59Ln4p24NkHsMRp83BLqymAlO7YBssxoDw%3D",
     "storePath": "/nix/store/yy9vq6j3s1mzpvanjz64cc0vjn55k0dh-source",
+    "darwin": [],
     "darwinConfigurations": [],
     "homeConfigurations": [
       "cachyos",
@@ -388,6 +414,33 @@
     "ref": "github:Christopher2K/nix-config",
     "url": "github:Christopher2K/nix-config/793740c8a6fdb85b161364bde102f1de55f8e5f7?narHash=sha256-kyZ/oAw/NftJ/owH2wDkPnvpPIMLyeXxEjkJSH0uBeA%3D",
     "storePath": "/nix/store/qr79my9p8v5hd422v7l410c5jhpwd7mx-source",
+    "darwin": [
+      "3d-design",
+      "ai",
+      "browser",
+      "coding",
+      "communication",
+      "design",
+      "desktop-shell",
+      "homebrew",
+      "launcher",
+      "macbookConfiguration",
+      "macbookCookUnityConfiguration",
+      "nix",
+      "productivity",
+      "productivity-cookunity",
+      "remote-access",
+      "security",
+      "simslim",
+      "sound",
+      "storage",
+      "streaming",
+      "streaming-cookunity",
+      "studioConfiguration",
+      "terminal",
+      "theme",
+      "window-manager"
+    ],
     "darwinConfigurations": [
       "macbook",
       "macbook-cookunity",
@@ -445,5 +498,26 @@
       "nixstation"
     ],
     "packages": []
+  },
+  "niri": {
+    "follows": "nixfiles/niri",
+    "darwin": [],
+    "darwinConfigurations": [],
+    "homeConfigurations": [],
+    "homeManager": [
+      "config",
+      "niri",
+      "stylix"
+    ],
+    "nixos": [
+      "niri"
+    ],
+    "nixosConfigurations": [],
+    "packages": [
+      "niri-stable",
+      "niri-unstable",
+      "xwayland-satellite-stable",
+      "xwayland-satellite-unstable"
+    ]
   }
 }

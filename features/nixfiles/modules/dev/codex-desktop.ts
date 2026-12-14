@@ -7,6 +7,7 @@ import {
   letIn,
   mkDefault,
   mkIf,
+  module,
   nix,
   op,
   pkgs,
@@ -120,23 +121,24 @@ exec ${getExe(pkgs["github-mcp-server"])} stdio
       flake: {
         modules: {
           homeManager: {
-            "codex-desktop": lam(
+            "codex-desktop": module.homeManager(
               { formals: ["config", "lib", "pkgs"], ellipsis: true },
-              letIn(
-                [
+              ({ config, pkgs }) =>
+                letIn(
                   [
-                    "codex",
-                    call(
-                      v.pkgs.lib.hiPrio,
-                      call(v.pkgs.symlinkJoin, { name: "codex", paths: [v.codexWrapper, v.codexPackage] }),
-                    ),
-                  ],
-                  [
-                    "codexComputerUseLinux",
-                    call(
-                      v.pkgs.writeShellScriptBin,
-                      "codex-computer-use-linux",
-                      nix`export YDOTOOL_SOCKET="\${YDOTOOL_SOCKET:-/run/ydotoold/socket}"
+                    [
+                      "codex",
+                      call(
+                        v.pkgs.lib.hiPrio,
+                        call(v.pkgs.symlinkJoin, { name: "codex", paths: [v.codexWrapper, v.codexPackage] }),
+                      ),
+                    ],
+                    [
+                      "codexComputerUseLinux",
+                      call(
+                        v.pkgs.writeShellScriptBin,
+                        "codex-computer-use-linux",
+                        nix`export YDOTOOL_SOCKET="\${YDOTOOL_SOCKET:-/run/ydotoold/socket}"
 for plugin in unified-computer-use computer-use; do
   backend="${v.codexDesktopComputerUsePackage}/opt/codex-desktop/resources/plugins/openai-bundled/plugins/$plugin/bin/codex-computer-use-linux"
   if [ -x "$backend" ]; then
@@ -146,128 +148,139 @@ done
 echo "Codex Linux Computer Use backend is missing from the desktop package" >&2
 exit 1
 `,
-                    ),
-                  ],
-                  [
-                    "codexDesktopComputerUsePackage",
-                    sel(
-                      v.inputs,
-                      "codex-desktop-linux",
-                      "packages",
-                      nix`${v.pkgs.stdenv.hostPlatform.system}`,
-                      "codex-desktop-computer-use-ui",
-                    ),
-                  ],
-                  ["codexExec", getExe(v.codexPackage)],
-                  [
-                    "codexOpenCodeGoEnv",
-                    call(
-                      v.pkgs.writeShellScript,
-                      "codex-opencode-go-env",
-                      nix`if [ -r "${v.opencodeAuthPath}" ]; then
+                      ),
+                    ],
+                    [
+                      "codexDesktopComputerUsePackage",
+                      sel(
+                        v.inputs,
+                        "codex-desktop-linux",
+                        "packages",
+                        nix`${v.pkgs.stdenv.hostPlatform.system}`,
+                        "codex-desktop-computer-use-ui",
+                      ),
+                    ],
+                    ["codexExec", getExe(v.codexPackage)],
+                    [
+                      "codexOpenCodeGoEnv",
+                      call(
+                        v.pkgs.writeShellScript,
+                        "codex-opencode-go-env",
+                        nix`if [ -r "${v.opencodeAuthPath}" ]; then
   if opencode_api_key="$(${getExe(pkgs.jq)} -er '."opencode-go".key // empty' "${v.opencodeAuthPath}" 2>/dev/null)"; then
     export OPENCODE_API_KEY="$opencode_api_key"
   fi
 fi
 `,
-                    ),
-                  ],
-                  [
-                    "codexPackage",
-                    call(
-                      v.pkgs.runCommand,
-                      "codex-bundled",
-                      { meta: { mainProgram: "codex" }, nativeBuildInputs: [pkgs.makeWrapper] },
-                      nix`mkdir -p $out/bin
+                      ),
+                    ],
+                    [
+                      "codexPackage",
+                      call(
+                        v.pkgs.runCommand,
+                        "codex-bundled",
+                        { meta: { mainProgram: "codex" }, nativeBuildInputs: [pkgs.makeWrapper] },
+                        nix`mkdir -p $out/bin
 makeWrapper ${v.desktopResources}/codex $out/bin/codex \\
   --prefix PATH : ${call(v.lib.makeBinPath, [pkgs.bubblewrap, pkgs.ripgrep])}
 ln -s ${v.desktopResources}/codex-code-mode-host $out/bin/codex-code-mode-host
 `,
-                    ),
-                  ],
-                  [
-                    "codexWrapper",
-                    call(
-                      v.pkgs.writeShellScriptBin,
-                      "codex",
-                      nix`set -euo pipefail
+                      ),
+                    ],
+                    [
+                      "codexWrapper",
+                      call(
+                        v.pkgs.writeShellScriptBin,
+                        "codex",
+                        nix`set -euo pipefail
 
 . ${v.codexOpenCodeGoEnv}
 
 exec ${v.codexExec} "$@"
 `,
-                    ),
+                      ),
+                    ],
+                    [
+                      "desktopResources",
+                      nix`${v.codexDesktopComputerUsePackage}/opt/codex-desktop/resources`,
+                    ],
+                    ["opencodeAuthPath", nix`${config.home.homeDirectory}/.local/share/opencode/auth.json`],
+                    [
+                      "opencodexPackage",
+                      sel(
+                        v.inputs,
+                        "self",
+                        "packages",
+                        nix`${v.pkgs.stdenv.hostPlatform.system}`,
+                        "opencodex",
+                      ),
+                    ],
                   ],
-                  ["desktopResources", nix`${v.codexDesktopComputerUsePackage}/opt/codex-desktop/resources`],
-                  ["opencodeAuthPath", nix`${v.config.home.homeDirectory}/.local/share/opencode/auth.json`],
-                  [
-                    "opencodexPackage",
-                    sel(v.inputs, "self", "packages", nix`${v.pkgs.stdenv.hostPlatform.system}`, "opencodex"),
-                  ],
-                ],
-                {
-                  dconf: { settings: { "org/gnome/desktop/interface": { "toolkit-accessibility": true } } },
-                  home: {
-                    file: { ".codex/.keep": { text: "" }, ".opencodex/.keep": { text: "" } },
-                    packages: op(
-                      [
-                        v.codex,
-                        v.codexComputerUseLinux,
-                        v.opencodexPackage,
-                        pkgs.jq,
-                        pkgs["context7-mcp"],
-                        pkgs["github-mcp-server"],
-                      ],
-                      "++",
-                      call(v.lib.optionals, v.pkgs.stdenv.hostPlatform.isLinux, [pkgs["mcp-nixos"]]),
-                    ),
-                  },
-                  imports: [v.inputs["codex-desktop-linux"].homeManagerModules.default],
-                  programs: {
-                    codexDesktopLinux: { cliPackage: v.codex, computerUseUi: { enable: true }, enable: true },
-                  },
-                  systemd: {
-                    user: {
-                      services: {
-                        opencodex: mkIf(v.pkgs.stdenv.hostPlatform.isLinux, {
-                          Install: { WantedBy: ["default.target"] },
-                          Service: {
-                            ExecStart: nix`${getExe(v.opencodexPackage)} start --port 10100`,
-                            Restart: "on-failure",
-                            RestartSec: "5",
-                            WorkingDirectory: v.config.home.homeDirectory,
-                          },
-                          Unit: { After: ["network-online.target"], Description: "OpenCodex provider proxy" },
-                        }),
+                  {
+                    dconf: { settings: { "org/gnome/desktop/interface": { "toolkit-accessibility": true } } },
+                    home: {
+                      file: { ".codex/.keep": { text: "" }, ".opencodex/.keep": { text: "" } },
+                      packages: op(
+                        [
+                          v.codex,
+                          v.codexComputerUseLinux,
+                          v.opencodexPackage,
+                          pkgs.jq,
+                          pkgs["context7-mcp"],
+                          pkgs["github-mcp-server"],
+                        ],
+                        "++",
+                        call(v.lib.optionals, v.pkgs.stdenv.hostPlatform.isLinux, [pkgs["mcp-nixos"]]),
+                      ),
+                    },
+                    imports: [v.inputs["codex-desktop-linux"].homeManagerModules.default],
+                    programs: {
+                      codexDesktopLinux: {
+                        cliPackage: v.codex,
+                        computerUseUi: { enable: true },
+                        enable: true,
+                      },
+                    },
+                    systemd: {
+                      user: {
+                        services: {
+                          opencodex: mkIf(v.pkgs.stdenv.hostPlatform.isLinux, {
+                            Install: { WantedBy: ["default.target"] },
+                            Service: {
+                              ExecStart: nix`${getExe(v.opencodexPackage)} start --port 10100`,
+                              Restart: "on-failure",
+                              RestartSec: "5",
+                              WorkingDirectory: config.home.homeDirectory,
+                            },
+                            Unit: {
+                              After: ["network-online.target"],
+                              Description: "OpenCodex provider proxy",
+                            },
+                          }),
+                        },
                       },
                     },
                   },
-                },
-              ),
+                ),
             ),
           },
           nixos: {
-            "codex-desktop": lam(
-              { formals: ["lib", "pkgs"], ellipsis: true },
-              {
-                assertions: [
-                  {
-                    assertion: call(v.lib.versionAtLeast, v.pkgs.ydotool.version, "1.0.3"),
-                    message: "Codex Linux Computer Use requires ydotool 1.0.3 or newer.",
-                  },
-                ],
-                environment: {
-                  etc: {
-                    "codex/config.toml": { source: call(v.mkCodexConfig, { lib: v.lib, pkgs: v.pkgs }) },
-                  },
-                  sessionVariables: { YDOTOOL_SOCKET: mkDefault("/run/ydotoold/socket") },
+            "codex-desktop": module.nixos({ formals: ["lib", "pkgs"], ellipsis: true }, ({ pkgs }) => ({
+              assertions: [
+                {
+                  assertion: call(v.lib.versionAtLeast, v.pkgs.ydotool.version, "1.0.3"),
+                  message: "Codex Linux Computer Use requires ydotool 1.0.3 or newer.",
                 },
-                hardware: { uinput: { enable: true } },
-                programs: { ydotool: { enable: true } },
-                services: { gnome: { "at-spi2-core": { enable: true } } },
-                users: { users: { [dyn(nix`${v.username}`)]: { extraGroups: ["uinput", "ydotool"] } } },
+              ],
+              environment: {
+                etc: { "codex/config.toml": { source: call(v.mkCodexConfig, { lib: v.lib, pkgs: pkgs }) } },
+                sessionVariables: { YDOTOOL_SOCKET: mkDefault("/run/ydotoold/socket") },
               },
-            ),
+              hardware: { uinput: { enable: true } },
+              programs: { ydotool: { enable: true } },
+              services: { gnome: { "at-spi2-core": { enable: true } } },
+              users: { users: { [dyn(nix`${v.username}`)]: { extraGroups: ["uinput", "ydotool"] } } },
+            })),
           },
         },
       },

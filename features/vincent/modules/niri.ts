@@ -10,6 +10,7 @@ import {
   mkForce,
   mkIf,
   mkMerge,
+  module,
   nix,
   op,
   pkgs,
@@ -23,303 +24,315 @@ export default lam(
       flake: {
         modules: {
           homeManager: {
-            niri: lam(
+            niri: module.homeManager(
               { formals: ["config", "lib", "pkgs"], ellipsis: true },
-              letIn(
-                [
-                  ["audioCfg", v.config.custom.niri.audioBinds],
+              ({ config, pkgs }) =>
+                letIn(
                   [
-                    "floatLateTitles",
-                    call(v.pkgs.writeShellApplication, {
-                      name: "niri-float-late-titles",
-                      runtimeInputs: [v.config.programs.niri.package, pkgs.jq],
-                      text: 'niri msg -j event-stream | jq --unbuffered -r \'\n  if .WindowsChanged then\n    .WindowsChanged.windows[]\n  elif .WindowOpenedOrChanged then\n    .WindowOpenedOrChanged.window\n  else\n    empty\n  end\n  | select(.title == "Bitwarden" and (.is_floating | not) and ((.app_id // "") | test("^brave-")))\n  | .id\n\' | while read -r id; do\n  niri msg action move-window-to-floating --id "$id"\ndone\n',
-                    }),
-                  ],
-                  ["mediaCfg", v.config.custom.niri.mediaBinds],
-                  ["niriExe", getExe(v.config.programs.niri.package)],
-                  [
-                    "runNiriActions",
-                    lam(
-                      "actions",
-                      call(
-                        v.lib.concatStringsSep,
-                        "\n",
-                        call(v.map, lam("action", nix`${v.niriExe} msg action ${v.action}`), v.actions),
+                    ["audioCfg", config.custom.niri.audioBinds],
+                    [
+                      "floatLateTitles",
+                      call(v.pkgs.writeShellApplication, {
+                        name: "niri-float-late-titles",
+                        runtimeInputs: [config.programs.niri.package, pkgs.jq],
+                        text: 'niri msg -j event-stream | jq --unbuffered -r \'\n  if .WindowsChanged then\n    .WindowsChanged.windows[]\n  elif .WindowOpenedOrChanged then\n    .WindowOpenedOrChanged.window\n  else\n    empty\n  end\n  | select(.title == "Bitwarden" and (.is_floating | not) and ((.app_id // "") | test("^brave-")))\n  | .id\n\' | while read -r id; do\n  niri msg action move-window-to-floating --id "$id"\ndone\n',
+                      }),
+                    ],
+                    ["mediaCfg", config.custom.niri.mediaBinds],
+                    ["niriExe", getExe(config.programs.niri.package)],
+                    [
+                      "runNiriActions",
+                      lam(
+                        "actions",
+                        call(
+                          v.lib.concatStringsSep,
+                          "\n",
+                          call(v.map, lam("action", nix`${v.niriExe} msg action ${v.action}`), v.actions),
+                        ),
                       ),
-                    ),
+                    ],
                   ],
-                ],
-                {
-                  config: {
-                    programs: {
-                      niri: {
-                        settings: {
-                          binds: mkMerge([
-                            {
-                              "Alt+Print": {
-                                action: {
-                                  spawn: [
-                                    "dms",
-                                    "ipc",
-                                    "call",
-                                    "quickCapture",
-                                    "screenshot",
-                                    "window",
-                                    "edit",
-                                  ],
+                  {
+                    config: {
+                      programs: {
+                        niri: {
+                          settings: {
+                            binds: mkMerge([
+                              {
+                                "Alt+Print": {
+                                  action: {
+                                    spawn: [
+                                      "dms",
+                                      "ipc",
+                                      "call",
+                                      "quickCapture",
+                                      "screenshot",
+                                      "window",
+                                      "edit",
+                                    ],
+                                  },
                                 },
-                              },
-                              "Ctrl+Space": {
-                                action: { spawn: ["handy", "--toggle-transcription"] },
-                                repeat: false,
-                              },
-                              "Mod+1": { action: { "focus-workspace": 1 } },
-                              "Mod+2": { action: { "focus-workspace": 2 } },
-                              "Mod+3": { action: { "focus-workspace": 3 } },
-                              "Mod+4": { action: { "focus-workspace": 4 } },
-                              "Mod+5": { action: { "focus-workspace": 5 } },
-                              "Mod+Alt+Down": { action: { "consume-or-expel-window-left": [] } },
-                              "Mod+Alt+F": { action: { "toggle-window-floating": [] } },
-                              "Mod+Alt+Left": {
-                                action: { "spawn-sh": call(v.runNiriActions, ["focus-monitor-left"]) },
-                              },
-                              "Mod+Alt+Right": {
-                                action: { "spawn-sh": call(v.runNiriActions, ["focus-monitor-right"]) },
-                              },
-                              "Mod+Alt+Shift+F": {
-                                action: { "switch-focus-between-floating-and-tiling": [] },
-                              },
-                              "Mod+Alt+Up": { action: { "consume-or-expel-window-right": [] } },
-                              "Mod+Ctrl+Down": { action: { "move-window-down-or-to-workspace-down": [] } },
-                              "Mod+Ctrl+H": { action: { "move-column-left": [] } },
-                              "Mod+Ctrl+J": { action: { "move-window-down": [] } },
-                              "Mod+Ctrl+K": { action: { "move-window-up": [] } },
-                              "Mod+Ctrl+L": { action: { "move-column-right": [] } },
-                              "Mod+Ctrl+Left": { action: { "move-column-left": [] } },
-                              "Mod+Ctrl+Q": { action: { quit: {} } },
-                              "Mod+Ctrl+Right": { action: { "move-column-right": [] } },
-                              "Mod+Ctrl+Up": { action: { "move-window-up-or-to-workspace-up": [] } },
-                              "Mod+Down": { action: { "focus-window-or-workspace-down": [] } },
-                              "Mod+F": { action: { "maximize-column": [] } },
-                              "Mod+H": { action: { "focus-column-left": [] } },
-                              "Mod+J": { action: { "focus-window-or-workspace-down": [] } },
-                              "Mod+K": { action: { "focus-window-or-workspace-up": [] } },
-                              "Mod+L": { action: { "focus-column-right": [] } },
-                              "Mod+Left": { action: { "focus-column-or-monitor-left": [] } },
-                              "Mod+M": { action: { "maximize-window-to-edges": [] } },
-                              "Mod+Print": {
-                                action: {
-                                  spawn: ["dms", "ipc", "call", "quickCapture", "screenshot", "full", "edit"],
+                                "Ctrl+Space": {
+                                  action: { spawn: ["handy", "--toggle-transcription"] },
+                                  repeat: false,
                                 },
-                              },
-                              "Mod+Q": { action: { "close-window": [] } },
-                              "Mod+R": { action: { "switch-preset-column-width": [] } },
-                              "Mod+Right": { action: { "focus-column-or-monitor-right": [] } },
-                              "Mod+Shift+1": { action: { "move-window-to-workspace": 1 } },
-                              "Mod+Shift+2": { action: { "move-window-to-workspace": 2 } },
-                              "Mod+Shift+3": { action: { "move-window-to-workspace": 3 } },
-                              "Mod+Shift+4": { action: { "move-window-to-workspace": 4 } },
-                              "Mod+Shift+5": { action: { "move-window-to-workspace": 5 } },
-                              "Mod+Shift+F": { action: { "fullscreen-window": [] } },
-                              "Mod+Shift+Left": { action: { "move-window-to-monitor-left": [] } },
-                              "Mod+Shift+Print": {
-                                action: { spawn: ["dms", "ipc", "call", "screenCaptureToolbar", "toggle"] },
-                              },
-                              "Mod+Shift+Right": { action: { "move-window-to-monitor-right": [] } },
-                              "Mod+Shift+WheelScrollDown": {
-                                action: {
-                                  "spawn-sh": call(v.runNiriActions, ["open-overview", "focus-window-down"]),
+                                "Mod+1": { action: { "focus-workspace": 1 } },
+                                "Mod+2": { action: { "focus-workspace": 2 } },
+                                "Mod+3": { action: { "focus-workspace": 3 } },
+                                "Mod+4": { action: { "focus-workspace": 4 } },
+                                "Mod+5": { action: { "focus-workspace": 5 } },
+                                "Mod+Alt+Down": { action: { "consume-or-expel-window-left": [] } },
+                                "Mod+Alt+F": { action: { "toggle-window-floating": [] } },
+                                "Mod+Alt+Left": {
+                                  action: { "spawn-sh": call(v.runNiriActions, ["focus-monitor-left"]) },
                                 },
-                                "cooldown-ms": 150,
-                              },
-                              "Mod+Shift+WheelScrollUp": {
-                                action: {
-                                  "spawn-sh": nix`${v.niriExe} msg action open-overview
+                                "Mod+Alt+Right": {
+                                  action: { "spawn-sh": call(v.runNiriActions, ["focus-monitor-right"]) },
+                                },
+                                "Mod+Alt+Shift+F": {
+                                  action: { "switch-focus-between-floating-and-tiling": [] },
+                                },
+                                "Mod+Alt+Up": { action: { "consume-or-expel-window-right": [] } },
+                                "Mod+Ctrl+Down": { action: { "move-window-down-or-to-workspace-down": [] } },
+                                "Mod+Ctrl+H": { action: { "move-column-left": [] } },
+                                "Mod+Ctrl+J": { action: { "move-window-down": [] } },
+                                "Mod+Ctrl+K": { action: { "move-window-up": [] } },
+                                "Mod+Ctrl+L": { action: { "move-column-right": [] } },
+                                "Mod+Ctrl+Left": { action: { "move-column-left": [] } },
+                                "Mod+Ctrl+Q": { action: { quit: {} } },
+                                "Mod+Ctrl+Right": { action: { "move-column-right": [] } },
+                                "Mod+Ctrl+Up": { action: { "move-window-up-or-to-workspace-up": [] } },
+                                "Mod+Down": { action: { "focus-window-or-workspace-down": [] } },
+                                "Mod+F": { action: { "maximize-column": [] } },
+                                "Mod+H": { action: { "focus-column-left": [] } },
+                                "Mod+J": { action: { "focus-window-or-workspace-down": [] } },
+                                "Mod+K": { action: { "focus-window-or-workspace-up": [] } },
+                                "Mod+L": { action: { "focus-column-right": [] } },
+                                "Mod+Left": { action: { "focus-column-or-monitor-left": [] } },
+                                "Mod+M": { action: { "maximize-window-to-edges": [] } },
+                                "Mod+Print": {
+                                  action: {
+                                    spawn: [
+                                      "dms",
+                                      "ipc",
+                                      "call",
+                                      "quickCapture",
+                                      "screenshot",
+                                      "full",
+                                      "edit",
+                                    ],
+                                  },
+                                },
+                                "Mod+Q": { action: { "close-window": [] } },
+                                "Mod+R": { action: { "switch-preset-column-width": [] } },
+                                "Mod+Right": { action: { "focus-column-or-monitor-right": [] } },
+                                "Mod+Shift+1": { action: { "move-window-to-workspace": 1 } },
+                                "Mod+Shift+2": { action: { "move-window-to-workspace": 2 } },
+                                "Mod+Shift+3": { action: { "move-window-to-workspace": 3 } },
+                                "Mod+Shift+4": { action: { "move-window-to-workspace": 4 } },
+                                "Mod+Shift+5": { action: { "move-window-to-workspace": 5 } },
+                                "Mod+Shift+F": { action: { "fullscreen-window": [] } },
+                                "Mod+Shift+Left": { action: { "move-window-to-monitor-left": [] } },
+                                "Mod+Shift+Print": {
+                                  action: { spawn: ["dms", "ipc", "call", "screenCaptureToolbar", "toggle"] },
+                                },
+                                "Mod+Shift+Right": { action: { "move-window-to-monitor-right": [] } },
+                                "Mod+Shift+WheelScrollDown": {
+                                  action: {
+                                    "spawn-sh": call(v.runNiriActions, [
+                                      "open-overview",
+                                      "focus-window-down",
+                                    ]),
+                                  },
+                                  "cooldown-ms": 150,
+                                },
+                                "Mod+Shift+WheelScrollUp": {
+                                  action: {
+                                    "spawn-sh": nix`${v.niriExe} msg action open-overview
 ${v.niriExe} msg action focus-window-up
 `,
+                                  },
+                                  "cooldown-ms": 150,
                                 },
-                                "cooldown-ms": 150,
-                              },
-                              "Mod+Shift+ampersand": { action: { "move-window-to-workspace": 1 } },
-                              "Mod+Shift+apostrophe": { action: { "move-window-to-workspace": 4 } },
-                              "Mod+Shift+eacute": { action: { "move-window-to-workspace": 2 } },
-                              "Mod+Shift+parenleft": { action: { "move-window-to-workspace": 5 } },
-                              "Mod+Shift+quotedbl": { action: { "move-window-to-workspace": 3 } },
-                              "Mod+Space": { action: { spawn: ["vicinae", "toggle"] } },
-                              "Mod+T": { action: { spawn: "ghostty" } },
-                              "Mod+Tab": { action: { "open-overview": [] } },
-                              "Mod+Up": { action: { "focus-window-or-workspace-up": [] } },
-                              "Mod+V": { action: { spawn: ["dms", "ipc", "call", "clipboard", "toggle"] } },
-                              "Mod+WheelScrollDown": {
-                                action: { "focus-window-or-workspace-down": [] },
-                                "cooldown-ms": 150,
-                              },
-                              "Mod+WheelScrollLeft": {
-                                action: { "focus-column-left": [] },
-                                "cooldown-ms": 150,
-                              },
-                              "Mod+WheelScrollRight": {
-                                action: { "focus-column-right": [] },
-                                "cooldown-ms": 150,
-                              },
-                              "Mod+WheelScrollUp": {
-                                action: { "focus-window-or-workspace-up": [] },
-                                "cooldown-ms": 150,
-                              },
-                              "Mod+ampersand": { action: { "focus-workspace": 1 } },
-                              "Mod+apostrophe": { action: { "focus-workspace": 4 } },
-                              "Mod+eacute": { action: { "focus-workspace": 2 } },
-                              "Mod+parenleft": { action: { "focus-workspace": 5 } },
-                              "Mod+quotedbl": { action: { "focus-workspace": 3 } },
-                              Print: {
-                                action: {
-                                  spawn: [
-                                    "dms",
-                                    "ipc",
-                                    "call",
-                                    "quickCapture",
-                                    "screenshot",
-                                    "region",
-                                    "edit",
-                                  ],
+                                "Mod+Shift+ampersand": { action: { "move-window-to-workspace": 1 } },
+                                "Mod+Shift+apostrophe": { action: { "move-window-to-workspace": 4 } },
+                                "Mod+Shift+eacute": { action: { "move-window-to-workspace": 2 } },
+                                "Mod+Shift+parenleft": { action: { "move-window-to-workspace": 5 } },
+                                "Mod+Shift+quotedbl": { action: { "move-window-to-workspace": 3 } },
+                                "Mod+Space": { action: { spawn: ["vicinae", "toggle"] } },
+                                "Mod+T": { action: { spawn: "ghostty" } },
+                                "Mod+Tab": { action: { "open-overview": [] } },
+                                "Mod+Up": { action: { "focus-window-or-workspace-up": [] } },
+                                "Mod+V": { action: { spawn: ["dms", "ipc", "call", "clipboard", "toggle"] } },
+                                "Mod+WheelScrollDown": {
+                                  action: { "focus-window-or-workspace-down": [] },
+                                  "cooldown-ms": 150,
+                                },
+                                "Mod+WheelScrollLeft": {
+                                  action: { "focus-column-left": [] },
+                                  "cooldown-ms": 150,
+                                },
+                                "Mod+WheelScrollRight": {
+                                  action: { "focus-column-right": [] },
+                                  "cooldown-ms": 150,
+                                },
+                                "Mod+WheelScrollUp": {
+                                  action: { "focus-window-or-workspace-up": [] },
+                                  "cooldown-ms": 150,
+                                },
+                                "Mod+ampersand": { action: { "focus-workspace": 1 } },
+                                "Mod+apostrophe": { action: { "focus-workspace": 4 } },
+                                "Mod+eacute": { action: { "focus-workspace": 2 } },
+                                "Mod+parenleft": { action: { "focus-workspace": 5 } },
+                                "Mod+quotedbl": { action: { "focus-workspace": 3 } },
+                                Print: {
+                                  action: {
+                                    spawn: [
+                                      "dms",
+                                      "ipc",
+                                      "call",
+                                      "quickCapture",
+                                      "screenshot",
+                                      "region",
+                                      "edit",
+                                    ],
+                                  },
                                 },
                               },
-                            },
-                            mkIf(op(v.audioCfg.volumeUpKey, "!=", null), {
-                              [dyn(nix`${v.audioCfg.volumeUpKey}`)]: {
-                                action: {
-                                  spawn: [
-                                    "dms",
-                                    "ipc",
-                                    "call",
-                                    "audio",
-                                    "increment",
-                                    call(v.toString, v.audioCfg.volumeStep),
-                                  ],
+                              mkIf(op(v.audioCfg.volumeUpKey, "!=", null), {
+                                [dyn(nix`${v.audioCfg.volumeUpKey}`)]: {
+                                  action: {
+                                    spawn: [
+                                      "dms",
+                                      "ipc",
+                                      "call",
+                                      "audio",
+                                      "increment",
+                                      call(v.toString, v.audioCfg.volumeStep),
+                                    ],
+                                  },
+                                  "allow-when-locked": true,
                                 },
-                                "allow-when-locked": true,
-                              },
-                            }),
-                            mkIf(op(v.audioCfg.volumeDownKey, "!=", null), {
-                              [dyn(nix`${v.audioCfg.volumeDownKey}`)]: {
-                                action: {
-                                  spawn: [
-                                    "dms",
-                                    "ipc",
-                                    "call",
-                                    "audio",
-                                    "decrement",
-                                    call(v.toString, v.audioCfg.volumeStep),
-                                  ],
+                              }),
+                              mkIf(op(v.audioCfg.volumeDownKey, "!=", null), {
+                                [dyn(nix`${v.audioCfg.volumeDownKey}`)]: {
+                                  action: {
+                                    spawn: [
+                                      "dms",
+                                      "ipc",
+                                      "call",
+                                      "audio",
+                                      "decrement",
+                                      call(v.toString, v.audioCfg.volumeStep),
+                                    ],
+                                  },
+                                  "allow-when-locked": true,
                                 },
-                                "allow-when-locked": true,
-                              },
-                            }),
-                            mkIf(op(v.audioCfg.muteKey, "!=", null), {
-                              [dyn(nix`${v.audioCfg.muteKey}`)]: {
-                                action: { spawn: ["dms", "ipc", "call", "audio", "mute"] },
-                                "allow-when-locked": true,
-                              },
-                            }),
-                            mkIf(op(v.mediaCfg.playPauseKey, "!=", null), {
-                              [dyn(nix`${v.mediaCfg.playPauseKey}`)]: {
-                                action: { spawn: ["dms", "ipc", "call", "mpris", "playPause"] },
-                                "allow-when-locked": true,
-                              },
-                            }),
-                            mkIf(op(v.mediaCfg.stopKey, "!=", null), {
-                              [dyn(nix`${v.mediaCfg.stopKey}`)]: {
-                                action: { spawn: ["dms", "ipc", "call", "mpris", "stop"] },
-                                "allow-when-locked": true,
-                              },
-                            }),
-                            mkIf(op(v.mediaCfg.previousKey, "!=", null), {
-                              [dyn(nix`${v.mediaCfg.previousKey}`)]: {
-                                action: { spawn: ["dms", "ipc", "call", "mpris", "previous"] },
-                                "allow-when-locked": true,
-                              },
-                            }),
-                            mkIf(op(v.mediaCfg.nextKey, "!=", null), {
-                              [dyn(nix`${v.mediaCfg.nextKey}`)]: {
-                                action: { spawn: ["dms", "ipc", "call", "mpris", "next"] },
-                                "allow-when-locked": true,
-                              },
-                            }),
-                          ]),
-                          cursor: { size: mkDefault(24), theme: mkDefault("Adwaita") },
-                          environment: {
-                            NIXOS_OZONE_WL: "1",
-                            QT_QPA_PLATFORMTHEME: "gtk3",
-                            QT_QPA_PLATFORMTHEME_QT6: "gtk3",
-                          },
-                          gestures: {
-                            "dnd-edge-view-scroll": { "max-speed": 0 },
-                            "hot-corners": { enable: false },
-                          },
-                          input: {
-                            "focus-follows-mouse": {
-                              enable: mkDefault(true),
-                              "max-scroll-amount": mkDefault("10%"),
-                            },
-                            keyboard: { xkb: { layout: mkDefault("fr"), variant: mkDefault("azerty") } },
-                            mouse: { "accel-profile": "flat", "accel-speed": mkDefault(0) },
-                            "warp-mouse-to-focus": { enable: mkDefault(false) },
-                          },
-                          layout: {
-                            "always-center-single-column": true,
-                            border: {
-                              active: { color: mkDefault("#89b4fa") },
-                              enable: mkDefault(true),
-                              inactive: { color: mkDefault("#313244") },
-                              width: mkDefault(2),
-                            },
-                            "center-focused-column": mkDefault("on-overflow"),
-                            "default-column-width": {
-                              proportion: mkDefault(call(v.__div, float("1.0"), float("2.0"))),
-                            },
-                            "focus-ring": { enable: mkDefault(false) },
-                            gaps: mkDefault(8),
-                            "preset-column-widths": [
-                              { proportion: call(v.__div, float("1.0"), float("3.0")) },
-                              { proportion: call(v.__div, float("1.0"), float("2.0")) },
-                              { proportion: call(v.__div, float("2.0"), float("3.0")) },
-                            ],
-                          },
-                          "prefer-no-csd": true,
-                          "spawn-at-startup": [{ argv: [getExe(v.floatLateTitles)] }],
-                          "window-rules": [
-                            { matches: [{ title: "^Picture in [Pp]icture$" }], "open-floating": true },
-                            {
-                              matches: [{ "app-id": "firefox$", title: "^Picture-in-Picture$" }],
-                              "open-floating": true,
-                            },
-                            {
-                              matches: [
-                                {
-                                  "app-id": "^steam$",
-                                  title:
-                                    "^(Sign in to Steam|Steam Settings|Settings|Properties|Friends List|Screenshot Uploader)$",
+                              }),
+                              mkIf(op(v.audioCfg.muteKey, "!=", null), {
+                                [dyn(nix`${v.audioCfg.muteKey}`)]: {
+                                  action: { spawn: ["dms", "ipc", "call", "audio", "mute"] },
+                                  "allow-when-locked": true,
                                 },
+                              }),
+                              mkIf(op(v.mediaCfg.playPauseKey, "!=", null), {
+                                [dyn(nix`${v.mediaCfg.playPauseKey}`)]: {
+                                  action: { spawn: ["dms", "ipc", "call", "mpris", "playPause"] },
+                                  "allow-when-locked": true,
+                                },
+                              }),
+                              mkIf(op(v.mediaCfg.stopKey, "!=", null), {
+                                [dyn(nix`${v.mediaCfg.stopKey}`)]: {
+                                  action: { spawn: ["dms", "ipc", "call", "mpris", "stop"] },
+                                  "allow-when-locked": true,
+                                },
+                              }),
+                              mkIf(op(v.mediaCfg.previousKey, "!=", null), {
+                                [dyn(nix`${v.mediaCfg.previousKey}`)]: {
+                                  action: { spawn: ["dms", "ipc", "call", "mpris", "previous"] },
+                                  "allow-when-locked": true,
+                                },
+                              }),
+                              mkIf(op(v.mediaCfg.nextKey, "!=", null), {
+                                [dyn(nix`${v.mediaCfg.nextKey}`)]: {
+                                  action: { spawn: ["dms", "ipc", "call", "mpris", "next"] },
+                                  "allow-when-locked": true,
+                                },
+                              }),
+                            ]),
+                            cursor: { size: mkDefault(24), theme: mkDefault("Adwaita") },
+                            environment: {
+                              NIXOS_OZONE_WL: "1",
+                              QT_QPA_PLATFORMTHEME: "gtk3",
+                              QT_QPA_PLATFORMTHEME_QT6: "gtk3",
+                            },
+                            gestures: {
+                              "dnd-edge-view-scroll": { "max-speed": 0 },
+                              "hot-corners": { enable: false },
+                            },
+                            input: {
+                              "focus-follows-mouse": {
+                                enable: mkDefault(true),
+                                "max-scroll-amount": mkDefault("10%"),
+                              },
+                              keyboard: { xkb: { layout: mkDefault("fr"), variant: mkDefault("azerty") } },
+                              mouse: { "accel-profile": "flat", "accel-speed": mkDefault(0) },
+                              "warp-mouse-to-focus": { enable: mkDefault(false) },
+                            },
+                            layout: {
+                              "always-center-single-column": true,
+                              border: {
+                                active: { color: mkDefault("#89b4fa") },
+                                enable: mkDefault(true),
+                                inactive: { color: mkDefault("#313244") },
+                                width: mkDefault(2),
+                              },
+                              "center-focused-column": mkDefault("on-overflow"),
+                              "default-column-width": {
+                                proportion: mkDefault(call(v.__div, float("1.0"), float("2.0"))),
+                              },
+                              "focus-ring": { enable: mkDefault(false) },
+                              gaps: mkDefault(8),
+                              "preset-column-widths": [
+                                { proportion: call(v.__div, float("1.0"), float("3.0")) },
+                                { proportion: call(v.__div, float("1.0"), float("2.0")) },
+                                { proportion: call(v.__div, float("2.0"), float("3.0")) },
                               ],
-                              "open-floating": true,
                             },
-                            {
-                              "default-floating-position": { "relative-to": "top-right", x: 16, y: 16 },
-                              matches: [{ "app-id": "^MainKt$", title: "^WiFi Audio Streaming$" }],
-                              "open-floating": true,
-                            },
-                          ],
-                          "xwayland-satellite": { path: getExe(pkgs["xwayland-satellite"]) },
+                            "prefer-no-csd": true,
+                            "spawn-at-startup": [{ argv: [getExe(v.floatLateTitles)] }],
+                            "window-rules": [
+                              { matches: [{ title: "^Picture in [Pp]icture$" }], "open-floating": true },
+                              {
+                                matches: [{ "app-id": "firefox$", title: "^Picture-in-Picture$" }],
+                                "open-floating": true,
+                              },
+                              {
+                                matches: [
+                                  {
+                                    "app-id": "^steam$",
+                                    title:
+                                      "^(Sign in to Steam|Steam Settings|Settings|Properties|Friends List|Screenshot Uploader)$",
+                                  },
+                                ],
+                                "open-floating": true,
+                              },
+                              {
+                                "default-floating-position": { "relative-to": "top-right", x: 16, y: 16 },
+                                matches: [{ "app-id": "^MainKt$", title: "^WiFi Audio Streaming$" }],
+                                "open-floating": true,
+                              },
+                            ],
+                            "xwayland-satellite": { path: getExe(pkgs["xwayland-satellite"]) },
+                          },
                         },
                       },
-                    },
-                    xdg: {
-                      configFile: {
-                        "niri-config": { enable: mkForce(false) },
-                        "niri/config.kdl": {
-                          force: true,
-                          text: nix`include "recent-windows.kdl"
+                      xdg: {
+                        configFile: {
+                          "niri-config": { enable: mkForce(false) },
+                          "niri/config.kdl": {
+                            force: true,
+                            text: nix`include "recent-windows.kdl"
 include optional=true "dms/binds.kdl"
 include optional=true "dms/windowrules.kdl"
 // DMS display settings own monitor modes, scales, positions, and on/off state.
@@ -338,123 +351,120 @@ workspace "personal" {
     open-on-output "DP-1"
 }
 
-${v.config.programs.niri.finalConfig}
+${config.programs.niri.finalConfig}
 `,
+                          },
+                          "niri/dms/binds.kdl": {
+                            text: "// Keybinds are managed in the NixOS configuration.\n",
+                          },
+                          "niri/recent-windows.kdl": {
+                            text: "recent-windows {\n    debounce-ms 400\n    binds {\n        Alt+Tab { next-window; }\n        Alt+Shift+Tab { previous-window; }\n    }\n}\n",
+                          },
                         },
-                        "niri/dms/binds.kdl": {
-                          text: "// Keybinds are managed in the NixOS configuration.\n",
-                        },
-                        "niri/recent-windows.kdl": {
-                          text: "recent-windows {\n    debounce-ms 400\n    binds {\n        Alt+Tab { next-window; }\n        Alt+Shift+Tab { previous-window; }\n    }\n}\n",
+                      },
+                    },
+                    options: {
+                      custom: {
+                        niri: {
+                          audioBinds: {
+                            muteKey: call(v.lib.mkOption, {
+                              default: null,
+                              description: "XKB key name used by niri for mute toggle.",
+                              type: call(v.lib.types.nullOr, v.lib.types.str),
+                            }),
+                            volumeDownKey: call(v.lib.mkOption, {
+                              default: null,
+                              description: "XKB key name used by niri for volume down.",
+                              type: call(v.lib.types.nullOr, v.lib.types.str),
+                            }),
+                            volumeStep: call(v.lib.mkOption, {
+                              default: 5,
+                              description: "Volume step in percentage points passed to DMS audio IPC.",
+                              type: v.lib.types.int,
+                            }),
+                            volumeUpKey: call(v.lib.mkOption, {
+                              default: null,
+                              description: "XKB key name used by niri for volume up.",
+                              type: call(v.lib.types.nullOr, v.lib.types.str),
+                            }),
+                          },
+                          mediaBinds: {
+                            nextKey: call(v.lib.mkOption, {
+                              default: null,
+                              description: "XKB key name used by niri for next track.",
+                              type: call(v.lib.types.nullOr, v.lib.types.str),
+                            }),
+                            playPauseKey: call(v.lib.mkOption, {
+                              default: null,
+                              description: "XKB key name used by niri for play/pause.",
+                              type: call(v.lib.types.nullOr, v.lib.types.str),
+                            }),
+                            previousKey: call(v.lib.mkOption, {
+                              default: null,
+                              description: "XKB key name used by niri for previous track.",
+                              type: call(v.lib.types.nullOr, v.lib.types.str),
+                            }),
+                            stopKey: call(v.lib.mkOption, {
+                              default: null,
+                              description: "XKB key name used by niri for stop.",
+                              type: call(v.lib.types.nullOr, v.lib.types.str),
+                            }),
+                          },
                         },
                       },
                     },
                   },
-                  options: {
-                    custom: {
-                      niri: {
-                        audioBinds: {
-                          muteKey: call(v.lib.mkOption, {
-                            default: null,
-                            description: "XKB key name used by niri for mute toggle.",
-                            type: call(v.lib.types.nullOr, v.lib.types.str),
-                          }),
-                          volumeDownKey: call(v.lib.mkOption, {
-                            default: null,
-                            description: "XKB key name used by niri for volume down.",
-                            type: call(v.lib.types.nullOr, v.lib.types.str),
-                          }),
-                          volumeStep: call(v.lib.mkOption, {
-                            default: 5,
-                            description: "Volume step in percentage points passed to DMS audio IPC.",
-                            type: v.lib.types.int,
-                          }),
-                          volumeUpKey: call(v.lib.mkOption, {
-                            default: null,
-                            description: "XKB key name used by niri for volume up.",
-                            type: call(v.lib.types.nullOr, v.lib.types.str),
-                          }),
-                        },
-                        mediaBinds: {
-                          nextKey: call(v.lib.mkOption, {
-                            default: null,
-                            description: "XKB key name used by niri for next track.",
-                            type: call(v.lib.types.nullOr, v.lib.types.str),
-                          }),
-                          playPauseKey: call(v.lib.mkOption, {
-                            default: null,
-                            description: "XKB key name used by niri for play/pause.",
-                            type: call(v.lib.types.nullOr, v.lib.types.str),
-                          }),
-                          previousKey: call(v.lib.mkOption, {
-                            default: null,
-                            description: "XKB key name used by niri for previous track.",
-                            type: call(v.lib.types.nullOr, v.lib.types.str),
-                          }),
-                          stopKey: call(v.lib.mkOption, {
-                            default: null,
-                            description: "XKB key name used by niri for stop.",
-                            type: call(v.lib.types.nullOr, v.lib.types.str),
-                          }),
-                        },
-                      },
-                    },
-                  },
-                },
-              ),
+                ),
             ),
           },
           nixos: {
-            niri: lam(
-              { formals: ["pkgs"], ellipsis: true },
-              {
-                imports: [v.inputs.niri.nixosModules.niri, v.inputs["dank-greeter"].nixosModules.default],
-                nixpkgs: { overlays: [v.inputs.niri.overlays.niri] },
-                programs: {
-                  "dms-greeter": {
-                    compositor: { name: "niri" },
-                    configHome: nix`/home/${v.config.flake.username}`,
-                    enable: true,
-                  },
-                  niri: { enable: true, package: pkgs.niri },
+            niri: module.nixos({ formals: ["pkgs"], ellipsis: true }, ({ pkgs }) => ({
+              imports: [v.inputs.niri.nixosModules.niri, v.inputs["dank-greeter"].nixosModules.default],
+              nixpkgs: { overlays: [v.inputs.niri.overlays.niri] },
+              programs: {
+                "dms-greeter": {
+                  compositor: { name: "niri" },
+                  configHome: nix`/home/${v.config.flake.username}`,
+                  enable: true,
                 },
-                security: { pam: { services: { greetd: { enableGnomeKeyring: true } } } },
-                services: {
-                  gnome: { "gnome-keyring": { enable: true } },
-                  greetd: { enable: true, restart: true },
-                },
-                systemd: {
-                  user: {
-                    services: {
-                      "xdg-desktop-portal": { serviceConfig: { Environment: "XDG_CURRENT_DESKTOP=gnome" } },
-                      "xdg-desktop-portal-gnome": { serviceConfig: { Environment: "DISABLE_LSFGVK=1" } },
-                    },
-                  },
-                },
-                xdg: {
-                  portal: {
-                    config: {
-                      common: {
-                        default: ["gtk"],
-                        "org.freedesktop.impl.portal.Access": ["gtk"],
-                        "org.freedesktop.impl.portal.Background": ["gnome"],
-                        "org.freedesktop.impl.portal.Clipboard": ["gnome"],
-                        "org.freedesktop.impl.portal.FileChooser": ["gtk"],
-                        "org.freedesktop.impl.portal.GlobalShortcuts": ["gnome"],
-                        "org.freedesktop.impl.portal.InputCapture": ["gnome"],
-                        "org.freedesktop.impl.portal.Notification": ["gtk"],
-                        "org.freedesktop.impl.portal.RemoteDesktop": ["gnome"],
-                        "org.freedesktop.impl.portal.ScreenCast": ["gnome"],
-                        "org.freedesktop.impl.portal.Screenshot": ["gnome"],
-                        "org.freedesktop.impl.portal.Secret": ["gnome-keyring"],
-                        "org.freedesktop.impl.portal.Usb": ["gnome"],
-                      },
-                    },
-                    extraPortals: [pkgs["xdg-desktop-portal-gtk"]],
+                niri: { enable: true, package: pkgs.niri },
+              },
+              security: { pam: { services: { greetd: { enableGnomeKeyring: true } } } },
+              services: {
+                gnome: { "gnome-keyring": { enable: true } },
+                greetd: { enable: true, restart: true },
+              },
+              systemd: {
+                user: {
+                  services: {
+                    "xdg-desktop-portal": { serviceConfig: { Environment: "XDG_CURRENT_DESKTOP=gnome" } },
+                    "xdg-desktop-portal-gnome": { serviceConfig: { Environment: "DISABLE_LSFGVK=1" } },
                   },
                 },
               },
-            ),
+              xdg: {
+                portal: {
+                  config: {
+                    common: {
+                      default: ["gtk"],
+                      "org.freedesktop.impl.portal.Access": ["gtk"],
+                      "org.freedesktop.impl.portal.Background": ["gnome"],
+                      "org.freedesktop.impl.portal.Clipboard": ["gnome"],
+                      "org.freedesktop.impl.portal.FileChooser": ["gtk"],
+                      "org.freedesktop.impl.portal.GlobalShortcuts": ["gnome"],
+                      "org.freedesktop.impl.portal.InputCapture": ["gnome"],
+                      "org.freedesktop.impl.portal.Notification": ["gtk"],
+                      "org.freedesktop.impl.portal.RemoteDesktop": ["gnome"],
+                      "org.freedesktop.impl.portal.ScreenCast": ["gnome"],
+                      "org.freedesktop.impl.portal.Screenshot": ["gnome"],
+                      "org.freedesktop.impl.portal.Secret": ["gnome-keyring"],
+                      "org.freedesktop.impl.portal.Usb": ["gnome"],
+                    },
+                  },
+                  extraPortals: [pkgs["xdg-desktop-portal-gtk"]],
+                },
+              },
+            })),
           },
         },
       },

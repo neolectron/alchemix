@@ -5,6 +5,7 @@ import {
   inherited,
   lam,
   letIn,
+  module,
   nix,
   op,
   path,
@@ -34,16 +35,13 @@ export default lam(
       flake: {
         modules: {
           darwin: {
-            coding: lam(
-              { formals: ["pkgs"], ellipsis: true },
-              {
-                homebrew: {
-                  brews: ["xcodegen", "libyaml", "gh"],
-                  casks: ["miktex-console", "android-studio", "localcan", "xcodes-app"],
-                },
-                nixpkgs: { overlays: v.overlays },
+            coding: module.darwin({ formals: ["pkgs"], ellipsis: true }, ({ pkgs }) => ({
+              homebrew: {
+                brews: ["xcodegen", "libyaml", "gh"],
+                casks: ["miktex-console", "android-studio", "localcan", "xcodes-app"],
               },
-            ),
+              nixpkgs: { overlays: v.overlays },
+            })),
           },
           homeManager: {
             coding: call(v.helpers.mkHybrid, {
@@ -196,14 +194,11 @@ export default lam(
             }),
           },
           nixos: {
-            coding: lam(
-              { formals: ["pkgs"], ellipsis: true },
-              {
-                environment: { systemPackages: [pkgs.miktex] },
-                nixpkgs: { overlays: v.overlays },
-                users: { users: { [dyn(nix`${v.username}`)]: { extraGroups: ["kvm"] } } },
-              },
-            ),
+            coding: module.nixos({ formals: ["pkgs"], ellipsis: true }, ({ pkgs }) => ({
+              environment: { systemPackages: [pkgs.miktex] },
+              nixpkgs: { overlays: v.overlays },
+              users: { users: { [dyn(nix`${v.username}`)]: { extraGroups: ["kvm"] } } },
+            })),
           },
         },
       },

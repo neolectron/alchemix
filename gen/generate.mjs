@@ -10,10 +10,11 @@
 //
 // Usage: node gen/generate.mjs [packages] [home] [darwin] [nixos] [flakes] [--update]
 // (no argument: all). Nix evaluations are cached in .alchemix/gen per pin.
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { gunzipSync, gzipSync } from "node:zlib";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const OUT = path.join(ROOT, "generated");
@@ -27,6 +28,7 @@ const pins = ["nixpkgs", "home-manager", "nix-darwin"]
 const pinHash = createHash("sha256")
   .update(pins)
   .update(fs.readFileSync(path.join(ROOT, "gen", "options.nix")))
+  .update(fs.readFileSync(path.join(ROOT, "gen", "walk.nix")))
   .update(fs.readFileSync(path.join(ROOT, "gen", "packages.nix")))
   .digest("hex")
   .slice(0, 12);
@@ -82,24 +84,31 @@ const genPackages = () => {
  * Alchemy Output. Repeated big types are interned as aliases.
  */
 const genOptions = (which, system, typeName, file) => {
-  // Options of the flake modules listed in gen/types.json are typed too.
-  const extra = JSON.parse(fs.readFileSync(path.join(ROOT, "gen", "types.json"), "utf8"))[which] ?? [];
-  const lock = extra.length ? JSON.parse(fs.readFileSync(path.join(OUT, "flakes.lock.json"), "utf8")) : {};
-  const cls = which === "home" ? ["homeModules", "homeManagerModules", "modules.homeManager"] : which === "nixos" ? ["nixosModules", "modules.nixos"] : ["darwinModules", "modules.darwin"];
-  const mods = extra.map(({ flake, module }) => {
-    const f = flakeExpr(lock, flake);
-    return `(let f = ${f}; in ${cls.map((a) => `f.${a}.${JSON.stringify(module)} or `).join("")}(throw "no module"))`;
-  });
-  const tag = extra.length ? `-${createHash("sha256").update(JSON.stringify(mods)).digest("hex").slice(0, 8)}` : "";
-  const tree = evalJson(`options-${which}${tag}`, "gen/options.nix", [
-    "--argstr", "which", which, "--argstr", "system", system,
-    ...(extra.length ? ["--extra-experimental-features", "nix-command flakes", "--arg", "extraModules", `[ ${mods.join(" ")} ]`] : []),
-  ]);
+  const tree = evalJson(`options-${which}`, "gen/options.nix", ["--argstr", "which", which, "--argstr", "system", system]);
+  const { body, aliases, count } = emitTree(tree);
+  let s = header(`the ${which} option tree (${count} options)`);
+  s += `import type { In, Package, Str } from "../src/nix.ts";\n\n`;
+  for (const [t, a] of aliases) s += `type ${a} = ${t};\n`;
+  s += `\n/** ${which} configuration: ${count} options, all typed from their declarations. */\nexport interface ${typeName} ${body}\n`;
+  fs.writeFileSync(path.join(OUT, file), s);
+  // Names only, for the importer (which `config.x.y` reads are typed) and
+  // for flake option trees (what the pinned tree lacks).
+  fs.mkdirSync(path.join(OUT, "shape"), { recursive: true });
+  fs.writeFileSync(path.join(OUT, "shape", `base-${which}.json`), JSON.stringify(shapeOf(tree)));
+  console.error(`${file}: ${count} options, ${aliases.size} aliases, ${(s.length / 1e6).toFixed(1)} MB`);
+};
+
+/** A walked tree reduced to its names: `{ a: { g: { b: {} } } }` (groups have `g`). */
+const shapeOf = (tree) =>
+  Object.fromEntries(Object.entries(tree ?? {}).filter(([, v]) => v.o || v.g).map(([k, v]) => [k, v.g ? { g: shapeOf(v.g) } : {}]));
+
+/** Option tree -> TS object type, with big repeated types interned as aliases (`prefix`N). */
+const emitTree = (tree, prefix = "T", merge) => {
   const aliases = new Map();
   const intern = (t) => {
     if (t.length < 160) return t;
     let a = aliases.get(t);
-    if (!a) aliases.set(t, (a = `T${aliases.size}`));
+    if (!a) aliases.set(t, (a = `${prefix}${aliases.size}`));
     return a;
   };
   let count = 0;
@@ -115,34 +124,188 @@ const genOptions = (which, system, typeName, file) => {
       const vs = (t.values ?? []).filter((v) => v !== null);
       return vs.length ? vs.map((v) => JSON.stringify(v)).join(" | ") : "never";
     }
-    if (n === "listOf" || n === "nonEmptyListOf" || n === "unique") return n === "unique" ? ty(t.elemType) : `Array<${ty(t.elemType)}>`;
-    if (n === "attrsOf" || n === "lazyAttrsOf" || n === "dagOf") return intern(`{ [name: string]: ${ty(t.elemType)} }`);
+    if (n === "listOf" || n === "nonEmptyListOf" || n === "unique") return n === "unique" ? ty(t.elemType) : `Array<In<${ty(t.elemType)}>>`;
+    if (n === "attrsOf" || n === "lazyAttrsOf" || n === "dagOf") return intern(`{ [name: string]: In<${ty(t.elemType)}> }`);
     if (n === "nullOr") return `${ty(t.elemType)} | null`;
     if (n === "either" || n === "coercedTo" || n === "oneOf") return `${ty(t.left)} | ${ty(t.right)}`;
     if (n === "attrs") return "{ [name: string]: unknown }";
+    // home-manager.users.<name>: a home-manager module (Home, below), not the
+    // whole home-manager tree again.
+    if (n === "homeManagerModule") return "HomeModule";
     if (n === "submodule") {
-      const body = t.options ? obj(t.options, true) : "{}";
+      // A freeform submodule takes any other setting, nested groups included.
+      const body = t.options ? obj(t.options, true, !!t.freeform) : "{}";
       return intern(t.freeform ? `${body} & { [name: string]: unknown }` : body);
     }
     return "unknown";
   };
-  const obj = (opts, sub = false) => {
+  const obj = (opts, sub = false, open = false) => {
     let s = "{ ";
     for (const [k, v] of Object.entries(opts ?? {})) {
+      if (k === "_module" || k === "_freeformOptions") continue;
       if (v.o) {
         if (!sub) count++;
         s += `${doc(v.desc)}${key(k)}?: In<${ty(v.t)}>; `;
-      } else if (v.g) s += `${key(k)}?: ${obj(v.g, sub)}; `;
+      } else if (v.g) {
+        s += `${key(k)}?: ${obj(v.g, sub, open)}${open ? " & { [name: string]: unknown }" : ""}; `;
+      }
     }
     return s + "}";
   };
-  const body = obj(tree);
-  let s = header(`the ${which} option tree (${count} options)`);
-  s += `import type { In, Package, Str } from "../src/nix.ts";\n\n`;
-  for (const [t, a] of aliases) s += `type ${a} = ${t};\n`;
-  s += `\n/** ${which} configuration: ${count} options, all typed from their declarations. */\nexport interface ${typeName} ${body}\n`;
-  fs.writeFileSync(path.join(OUT, file), s);
-  console.error(`${file}: ${count} options, ${aliases.size} aliases, ${(s.length / 1e6).toFixed(1)} MB`);
+  /** Options of `opts` on top of the pinned group `base` (a TS type) whose names are `shape`. */
+  const over = (opts, shape, base) => {
+    const deeper = Object.keys(opts ?? {}).filter((k) => opts[k].g && shape[k]?.g);
+    const fresh = Object.fromEntries(Object.entries(opts ?? {}).filter(([k]) => !shape[k]));
+    let s = `Omit<${base}, ${deeper.map((k) => JSON.stringify(k)).join(" | ") || "never"}> & ${obj(fresh)}`;
+    if (deeper.length)
+      s += ` & { ${deeper.map((k) => `${key(k)}?: ${over(opts[k].g, shape[k].g, `Group<${base}[${JSON.stringify(k)}]>`)}; `).join("")}}`;
+    return s;
+  };
+  const body = merge ? over(tree, merge.shape, merge.base) : obj(tree);
+  return { body, aliases, count };
+};
+
+// ------------------------------------------------------------- flake options
+/** spawn, as a promise of { status, stdout, stderr }. */
+const run = (cmd, args) =>
+  new Promise((resolve) => {
+    const c = spawn(cmd, args, { cwd: ROOT });
+    let stdout = "";
+    let stderr = "";
+    c.stdout.on("data", (d) => (stdout += d));
+    c.stderr.on("data", (d) => (stderr += d));
+    c.on("close", (status) => resolve({ status, stdout, stderr }));
+  });
+/** `f` over `items`, `n` at a time, results in order. */
+const pool = async (items, n, f) => {
+  const out = new Array(items.length);
+  let next = 0;
+  await Promise.all(Array.from({ length: n }, async () => {
+    while (next < items.length) {
+      const i = next++;
+      out[i] = await f(items[i]);
+    }
+  }));
+  return out;
+};
+
+/**
+ * Options each locked flake brings beyond the pinned trees: those of every
+ * module it exports (a flake-parts feature, `nixosModules.x`, niri's or
+ * nixvim's module…) and of its configurations' modules. Walked once per
+ * locked revision into generated/flake-options/<flake>.json (committed, like
+ * the lock: some need the flake's builds to evaluate).
+ */
+const genFlakeOptions = async (force) => {
+  const lock = JSON.parse(fs.readFileSync(path.join(OUT, "flakes.lock.json"), "utf8"));
+  const dir = path.join(OUT, "flake-options");
+  fs.mkdirSync(dir, { recursive: true });
+  const flags = ["--extra-experimental-features", "nix-command flakes"];
+  const shapePath = (w) => path.join(OUT, "shape", `base-${w}.json`);
+  for (const [flake, e] of Object.entries(lock)) {
+    const source = flakeExpr(lock, flake);
+    const file = path.join(dir, `${flake}.json.gz`);
+    if (!force && fs.existsSync(file) && readGz(file).source === source) continue;
+    const configs = [
+      ...(e.nixosConfigurations ?? []).map((n) => ["nixos", n]),
+      ...(e.darwinConfigurations ?? []).map((n) => ["darwin", n]),
+      ...(e.homeConfigurations ?? []).map((n) => ["home", n]),
+    ];
+    const features = [
+      ...[...new Set(e.nixos ?? [])].map((n) => ["nixos", n]),
+      ...[...new Set(e.homeManager ?? [])].map((n) => ["homeManager", n]),
+      ...[...new Set(e.darwin ?? [])].map((n) => ["darwin", n]),
+    ];
+    const trees = { nixos: {}, darwin: {}, home: {} };
+    const sources = [];
+    const jobs = [
+      ...configs.flatMap(([kind, name]) => (kind === "home" ? ["system"] : ["system", "users"]).map((part) => ({ kind, name, part }))),
+      ...features.map(([cls, name]) => ({ cls, name })),
+    ];
+    const results = await pool(jobs, 8, (j) =>
+      run("nix-instantiate", [...flags, "--eval", "--read-write-mode", "--strict", "--json", ...(j.cls
+        ? ["gen/feature-options.nix", "--arg", "flake", source, "--argstr", "cls", j.cls, "--argstr", "name", j.name,
+          "--argstr", "shape", shapePath(j.cls === "homeManager" ? "home" : j.cls)]
+        : ["gen/flake-options.nix", "--arg", "flake", source, "--argstr", "kind", j.kind, "--argstr", "name", j.name,
+          "--argstr", "part", j.part, "--argstr", "shape", j.part === "users" ? shapePath("home") : shapePath(j.kind)])]));
+    let alone = 0;
+    jobs.forEach((j, i) => {
+      const r = results[i];
+      if (r.status !== 0) {
+        if (!j.cls) console.error(`  ${flake} ${j.kind} ${j.name} ${j.part}: not evaluable (${r.stderr.split("\n").filter((l) => /error:/.test(l)).at(-1)?.trim()})`);
+        return;
+      }
+      const t = JSON.parse(r.stdout);
+      if (j.cls) {
+        alone++;
+        const which = j.cls === "homeManager" ? "home" : j.cls;
+        trees[which] = mergeTrees(trees[which], t);
+      } else if (j.part === "users") {
+        for (const u of Object.values(t)) trees.home = mergeTrees(trees.home, u);
+        sources.push(`${j.kind} ${j.name} (home-manager users)`);
+      } else {
+        trees[j.kind] = mergeTrees(trees[j.kind], t);
+        sources.push(`${j.kind} ${j.name}`);
+      }
+    });
+    if (features.length) sources.push(`${alone}/${features.length} exported modules`);
+    for (const w of ["nixos", "darwin"]) {
+      const users = trees[w]["home-manager"]?.g?.users;
+      if (users?.o) users.t = { name: "homeManagerModule" };
+    }
+    fs.writeFileSync(file, gzipSync(JSON.stringify({ source, sources, trees }), { level: 9 }));
+    console.error(`flake-options/${flake}.json.gz: ${sources.join(", ") || "nothing"}`);
+  }
+};
+
+const readGz = (f) => JSON.parse(gunzipSync(fs.readFileSync(f)).toString("utf8"));
+
+/** Union of walked trees (the first declaration of an option wins). */
+const mergeTrees = (a, b) => {
+  const out = { ...a };
+  for (const [k, v] of Object.entries(b ?? {})) {
+    const x = out[k];
+    if (!x) out[k] = v;
+    else if (x.g && v.g) out[k] = { ...x, g: mergeTrees(x.g, v.g) };
+  }
+  return out;
+};
+
+/**
+ * generated/options.ts: `Nixos`, `Home`, `Darwin`, the option types every
+ * module is checked against: the pinned trees merged with every locked
+ * flake's options. Where a flake adds options to an existing group
+ * (`programs.niri`), the group is the pinned one (`Omit`, keeping its docs)
+ * plus the new options.
+ */
+const genAllOptions = () => {
+  const dir = path.join(OUT, "flake-options");
+  const files = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith(".json.gz")).sort() : [];
+  const trees = { nixos: {}, home: {}, darwin: {} };
+  for (const f of files) {
+    const { trees: t } = readGz(path.join(dir, f));
+    for (const w of Object.keys(trees)) trees[w] = mergeTrees(trees[w], t[w]);
+  }
+  let s = header(`the pinned option trees and the options of ${files.map((f) => f.replace(/\.json\.gz$/, "")).join(", ")}`);
+  s += `import type { DarwinConfig } from "./darwin.ts";\nimport type { HomeConfig } from "./home.ts";\nimport type { NixosConfig } from "./nixos.ts";\n`;
+  s += `import type { Group, In, Module, NixApply, Package, Str } from "../src/nix.ts";\n`;
+  s += `/** A home-manager module (home-manager.users.<name>), typed by \`Home\`. */\ntype HomeModule = Module<Home> | NixApply;\n`;
+  for (const [which, typeName, base, prefix] of [["nixos", "Nixos", "NixosConfig", "N"], ["home", "Home", "HomeConfig", "H"], ["darwin", "Darwin", "DarwinConfig", "D"]]) {
+    const baseShape = JSON.parse(fs.readFileSync(path.join(OUT, "shape", `base-${which}.json`), "utf8"));
+    const { body, aliases, count } = emitTree(trees[which], prefix, { shape: baseShape, base });
+    s += `\n`;
+    for (const [t, a] of aliases) s += `type ${a} = ${t};\n`;
+    s += `/** ${which} options: the pinned ones and ${count} more from the locked flakes. */\nexport type ${typeName} = ${body};\n`;
+    // Option names for the importer (typed `config.x.y` reads).
+    const merged = (a, b) => {
+      const out = { ...a };
+      for (const [k, v] of Object.entries(b)) out[k] = out[k]?.g && v.g ? { g: merged(out[k].g, v.g) } : out[k] ?? v;
+      return out;
+    };
+    fs.writeFileSync(path.join(OUT, "shape", `${which}.json`), JSON.stringify(merged(baseShape, shapeOf(trees[which]))));
+  }
+  fs.writeFileSync(path.join(OUT, "options.ts"), s);
+  console.error(`options.ts: ${(s.length / 1e6).toFixed(1)} MB`);
 };
 
 // ------------------------------------------------------------- flakes
@@ -202,9 +365,12 @@ const genFlakes = () => {
 
 const want = new Set(process.argv.slice(2).filter((a) => !a.startsWith("--")));
 const all = want.size === 0;
-// Flakes first: option types may include their modules (gen/types.json).
 if (all || want.has("flakes")) genFlakes();
 if (all || want.has("packages")) genPackages();
 if (all || want.has("home")) genOptions("home", "x86_64-linux", "HomeConfig", "home.ts");
 if (all || want.has("darwin")) genOptions("darwin", "aarch64-darwin", "DarwinConfig", "darwin.ts");
 if (all || want.has("nixos")) genOptions("nixos", "x86_64-linux", "NixosConfig", "nixos.ts");
+// The locked flakes' options (walked once per revision, then cached in
+// generated/flake-options), merged with the pinned trees.
+if (all || want.has("flakes")) await genFlakeOptions(process.argv.includes("--update"));
+if (all || ["flakes", "home", "darwin", "nixos"].some((w) => want.has(w))) genAllOptions();

@@ -6,3 +6,4 @@ result*
 *.pid
 generated/*
 !generated/flakes.lock.json
+!generated/flake-options/

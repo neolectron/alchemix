@@ -123,8 +123,8 @@ How it works:
   [src/nix.ts](src/nix.ts) renders the config to a module, which the
   provider imports next to the base configuration. Same `drvPath` diff,
   drift and signing as file modules.
-- **Cost:** `tsc` on the whole project with the generated types (≈25 MB, mostly
-  NixOS) takes ≈1.5 s and 400 MB. `pkgs.` completion over LSP answers in
+- **Cost:** `tsc` on the whole project (generated types ≈25 MB, mostly NixOS,
+  plus the four imported flakes, 332 files of typed modules) takes ≈1.5 s and 700 MB. `pkgs.` completion over LSP answers in
   under a second.
 
 Proven by tests: [test/types.test.ts](test/types.test.ts) (11 expected
@@ -139,6 +139,56 @@ from the flake, and the two TS-built packages.
 never applies. home-manager sets `programs.zsh.shellAliases = home.shellAliases`
 at normal priority, which beats `mkDefault`, so `ll`/`la` are empty. Types
 can't catch priority conflicts; the e2e test did.
+
+### Typed modules: whole systems in TypeScript, third-party options included
+
+`module.nixos(…)`, `module.homeManager(…)`, `module.darwin(…)` are modules
+written in TypeScript. Their body is checked against the option types, their
+`config` argument reads options back typed, `pkgs` lists packages. They go in
+`imports` of `Nix.Machine` / `Nix.Home` (and `homes.<user>.imports`).
+[examples/workstation.ts](examples/workstation.ts) is a whole NixOS
+workstation with niri, written from scratch, no `.nix` file:
+
+```ts
+const home = module.homeManager({ formals: ["config", "pkgs"], ellipsis: true }, ({ config, pkgs }) => ({
+  home: { stateVersion: "26.11", packages: [pkgs.ripgrep] },
+  programs: {
+    niri: { settings: { input: { keyboard: { xkb: { layout: "fr" } } }, "prefer-no-csd": true } },
+    git: mkIf(config.xdg.enable, { enable: true }),
+  },
+  xdg: { enable: true, configFile: { "hello.txt": { text: nix`home is ${config.home.homeDirectory}` } } },
+}));
+
+yield* Nix.Machine("workstation", {
+  imports: [flakeModules.niri.nixos.niri, flakeModules["home-manager"].nixos["home-manager"], system],
+  homes: { alice: { imports: [home] } },
+});
+```
+
+**Where the types come from.** Never from your configuration: from the
+module declarations of what you depend on. The pinned nixpkgs, home-manager
+and nix-darwin, plus every module exported by every flake in
+[gen/flakes.json](gen/flakes.json): add `"niri": "github:sodiboo/niri-flake"`,
+run `pnpm gen flakes`, and `programs.niri.settings.…` completes. Each locked
+flake's modules are evaluated once per revision (and, for flakes that define
+configurations, the modules those import) into
+`generated/flake-options/<flake>.json` (committed, like a lock), then merged
+with the pinned trees into `generated/options.ts` (`NixosOptions`,
+`HomeOptions`, `DarwinOptions`; `config` of `Nix.Machine` / `Nix.Home` uses them too).
+
+**What is checked**, all with the usual "Did you mean …?":
+option names at any depth, including inside `mkIf` / `mkMerge` / `letIn`
+(`mkIf`… take the type of where they go: `xdg: mkIf(c, { … })` is checked as
+`xdg`); values (`enable: mkDefault("yes")`, enum `"vim"`); reads
+(`config.home.homeDirectorz`, a string read where a boolean goes); packages.
+
+Proven by [test/scratch.test.ts](test/scratch.test.ts): niri's types come
+only from the niri flake's modules; the workstation evaluates to a NixOS
+system and its values read back from Nix (the `/etc` text built from
+`config.networking.hostName`, niri's generated KDL with `layout "fr"`);
+seven mistakes in [test/types/typed-bad.ts](test/types/typed-bad.ts) are
+each an error on their line. The VM e2e test deploys typed modules to the
+server and to alice and reads the files they render.
 
 ### Notes from executor and typenix
 
@@ -214,7 +264,24 @@ only flake-parts. [import/](import): a Nix parser over
 | `"${x}/bin"`, `./hardware.nix`, `./assets/x.png` | `` nix`${v.x}/bin` ``, `path("./hardware.nix")`, `source("assets/x.png")` |
 
 Variables (`v.x`) render back to the same names, so Nix's own scoping
-resolves them: the TypeScript means exactly what the Nix did. Non-Nix files
+resolves them: the TypeScript means exactly what the Nix did.
+
+Imported modules are **typed** the same way. The importer places each module
+the way Nix reads it (`flake.modules.<class>.x`, `nixosModules.x`, the
+`modules` of `nixosSystem` / `darwinSystem` / `homeManagerConfiguration`,
+`imports`, `home-manager.users.<u>`, `sharedModules`, across files) and emits
+`module.<class>(…)` with `config` / `pkgs` typed. Every imported flake
+type-checks with no error, except one real mistake, marked
+`@ts-expect-error` and reported by `pnpm import`: Christopher's darwin
+`sound` module sets `home.brews`, which nix-darwin doesn't have. Nothing
+evaluates that module, so Nix never said.
+
+| Flake | Typed modules | Typed `config` reads | Untyped variables (`v.x`) | Real mistakes found |
+|---|---|---|---|---|
+| neolectron/nixfiles | 65 | 16 | 714 | 0 |
+| Vincent-HD/.nixfiles | 96 | 63 | 1,862 | 0 |
+| astahmer/nixfiles | 47 | 87 | 1,628 | 0 |
+| Christopher2K/nix-config | 61 | 5 | 823 | 1 | Non-Nix files
 (assets, package sources) are read from the flake's locked source.
 `features/<flake>/index.ts` assembles the files as a flake (`typescriptFlake`):
 rendered to `.alchemix/flakes/<flake>-<hash>/` and evaluated with the flake's
@@ -369,7 +436,7 @@ Then it runs the real `alchemy` CLI against them:
 | remove a service | Dropping `ClaudeCode` from the stack: `[alice/claude] unbind`, alice's home re-activates without it, her secret is deleted, both machines `noop`. |
 | destroy | Both machines back on their booted base system, alice's home back to an empty generation. Service unit gone, secrets removed, `claude` gone. |
 
-Last local run: **all passed** (VM e2e, type/LSP tests, adoption of 10 configs, import proofs for 4 flakes).
+Last local run: **51/51 passed** (VM e2e, type/LSP tests, adoption of 10 configs, import proofs for 4 flakes).
 
 ### macOS: nix-darwin + home-manager on the runner
 
@@ -400,8 +467,9 @@ locally, starting from a Mac that has never run nix-darwin:
 - **Plans evaluate Nix**, so `alchemy plan` takes a few seconds per machine.
 - **Accounts/logins** (`Claude.Account` from the tweet) aren't implemented. Here the "account" is a random API key.
 - **Host keys of the test VMs** are recorded by `vm/up.sh` with `ssh-keyscan` (trust on first use). A real machine's key should come from its own configuration.
-- **Base configuration** is passed as a file path. A real machine would need its hardware config, and `delete` returns to that base instead of uninstalling anything else.
-- **Imported files are structured, not option-typed.** No raw Nix is left, but a module body is not yet checked against the NixOS / home-manager option types (third-party modules like niri or nixvim have no generated types), and `v.x` references are untyped.
+- **Base configuration** is passed as a file path (or adopted). A real machine would need its hardware config. `destroy` returns to that base alone: bound services and the resource's own `config`, `packages`, `imports` and `homes` are removed.
+- **Types don't follow imports.** The option types include every locked module's options, whether a machine imports that module or not: `programs.niri.enable` type-checks in a home that only got niri's `config` module, and Nix reports it at evaluation. The same with versions: types follow the locked modules, not each flake's own nixpkgs.
+- **Untyped parts remain:** `lib.*` and `pkgs` functions (`callPackage`, `writeShellApplication`…), `let` variables and anything outside a module's own arguments (`v.x`) are `any`; flake-parts' own options (`perSystem`, `flake.*`) aren't typed; reads of an option's sub-attributes past a leaf stay untyped.
 - **Non-Nix files stay in the original repo.** Assets and package sources (`src = ./.`) are read from the flake's locked source, not copied here; the `.nix` around them is TypeScript and editable.
 - **The importer needs a locked flake** (gen/flakes.json); a local checkout must be added as a `path:` / `git+file:` input first.
 - Built on `alchemy@2.0.0-beta.88`; provider APIs may change.

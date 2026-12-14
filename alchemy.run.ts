@@ -24,6 +24,13 @@ export default Alchemy.Stack(
       ssh: { ...ssh, port: 2201, hostKey: hostKey("server") },
       address: "192.168.77.10",
       signingKey,
+      // A module written in TypeScript: its body is checked against NixOS's
+      // options, and `config` reads are typed (a string here).
+      imports: [
+        Nix.module.nixos({ formals: ["config"], ellipsis: true }, ({ config }) => ({
+          environment: { etc: { "alchemix-typed": { text: Nix.nix`${config.networking.hostName} from a typed module` } } },
+        })),
+      ],
     });
     const laptop = yield* Nix.Machine("laptop", {
       configuration: "vm/laptop.nix",
@@ -46,6 +53,11 @@ export default Alchemy.Stack(
       user: "alice",
       config: withTerminal ? terminal("/home/alice") : undefined,
       packages: withTerminal ? ["jq", "ripgrep"] : undefined,
+      imports: [
+        Nix.module.homeManager({ formals: ["config"], ellipsis: true }, ({ config }) => ({
+          xdg: { configFile: { "alchemix-typed": { text: Nix.nix`home ${config.home.homeDirectory}, typed` } } },
+        })),
+      ],
     });
     if (withClaude) {
       yield* Nix.ClaudeCode("claude", { home: alice, inference: proxy.inference });

@@ -8,6 +8,7 @@ import {
   mkDefault,
   mkIf,
   mkMerge,
+  module,
   nix,
   not,
   pkgs,
@@ -21,8 +22,7 @@ export default lam(
       flake: {
         modules: {
           homeManager: {
-            terminal: lam(
-              { formals: ["lib", "pkgs"], ellipsis: true },
+            terminal: module.homeManager({ formals: ["lib", "pkgs"], ellipsis: true }, ({ pkgs }) =>
               letIn(
                 [
                   [

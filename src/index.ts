@@ -8,6 +8,8 @@ export * from "./modules.ts";
 export * from "./Services.ts";
 export {
   flakes,
+  module,
+  type ModuleArgs,
   flakeInput,
   flakeConfiguration,
   type FlakeConfiguration,
@@ -37,6 +39,7 @@ export {
   raw,
 } from "./nix.ts";
 export type { HomeConfig } from "../generated/home.ts";
+export type { DarwinOptions, HomeOptions, NixosOptions } from "./nix.ts";
 export type { NixosConfig } from "../generated/nixos.ts";
 export type { DarwinConfig } from "../generated/darwin.ts";
 export type { PackageName, Pkgs } from "../generated/packages.ts";

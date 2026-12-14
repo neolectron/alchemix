@@ -8,6 +8,7 @@ import {
   mkAfter,
   mkIf,
   mkMerge,
+  module,
   nix,
   op,
   pkgs,
@@ -22,8 +23,7 @@ export default lam(
       flake: {
         modules: {
           darwin: {
-            portless: lam(
-              { formals: ["lib", "pkgs"], ellipsis: true },
+            portless: module.darwin({ formals: ["lib", "pkgs"], ellipsis: true }, ({ pkgs }) =>
               letIn(
                 [
                   [
@@ -87,17 +87,18 @@ fi
             ),
           },
           nixos: {
-            portless: lam(
+            portless: module.nixos(
               { formals: ["config", "lib", "pkgs"], ellipsis: true },
-              letIn(
-                [
-                  ["cfg", v.config.services.portless],
+              ({ config, pkgs }) =>
+                letIn(
                   [
-                    "nssTrust",
-                    call(v.pkgs.writeShellApplication, {
-                      name: "portless-trust-nss",
-                      runtimeInputs: [pkgs.coreutils, pkgs.nssTools],
-                      text: nix`ca=${call(v.lib.escapeShellArg, nix`${v.stateDirectory}/ca.pem`)}
+                    ["cfg", config.services.portless],
+                    [
+                      "nssTrust",
+                      call(v.pkgs.writeShellApplication, {
+                        name: "portless-trust-nss",
+                        runtimeInputs: [pkgs.coreutils, pkgs.nssTools],
+                        text: nix`ca=${call(v.lib.escapeShellArg, nix`${v.stateDirectory}/ca.pem`)}
 dbDir="$HOME/.pki/nssdb"
 if [ ! -f "$ca" ]; then
   echo "portless CA not found at $ca; skip NSS trust"
@@ -110,15 +111,15 @@ fi
 certutil -d "sql:$dbDir" -D -n portless >/dev/null 2>&1 || true
 certutil -d "sql:$dbDir" -A -t "C,," -n portless -i "$ca"
 `,
-                    }),
-                  ],
-                  ["package", v.cfg.package],
-                  [
-                    "serviceRunner",
-                    call(v.pkgs.writeShellApplication, {
-                      name: "portless-service",
-                      runtimeInputs: [pkgs.coreutils, pkgs.openssl],
-                      text: nix`export HOME=${call(v.lib.escapeShellArg, nix`/home/${v.cfg.user}`)}
+                      }),
+                    ],
+                    ["package", v.cfg.package],
+                    [
+                      "serviceRunner",
+                      call(v.pkgs.writeShellApplication, {
+                        name: "portless-service",
+                        runtimeInputs: [pkgs.coreutils, pkgs.openssl],
+                        text: nix`export HOME=${call(v.lib.escapeShellArg, nix`/home/${v.cfg.user}`)}
 export SUDO_USER=${call(v.lib.escapeShellArg, v.cfg.user)}
 portlessUid="$(${call(v.lib["getExe'"], pkgs.coreutils, "id")} -u ${call(v.lib.escapeShellArg, v.cfg.user)})"
 portlessGid="$(${call(v.lib["getExe'"], pkgs.coreutils, "id")} -g ${call(v.lib.escapeShellArg, v.cfg.user)})"
@@ -136,126 +137,127 @@ exec ${getExe(v.package)} proxy start --foreground --skip-trust \\
   --port ${call(v.toString, v.cfg.proxyPort)} \\
   --tld ${call(v.lib.escapeShellArg, v.cfg.tld)} ${call(v.lib.optionalString, v.cfg.wildcard, "--wildcard")}
 `,
-                    }),
+                      }),
+                    ],
+                    [
+                      "stateDirectory",
+                      ifElse(
+                        op(v.cfg.stateDir, "==", null),
+                        nix`/home/${v.cfg.user}/.portless`,
+                        v.cfg.stateDir,
+                      ),
+                    ],
                   ],
-                  [
-                    "stateDirectory",
-                    ifElse(
-                      op(v.cfg.stateDir, "==", null),
-                      nix`/home/${v.cfg.user}/.portless`,
-                      v.cfg.stateDir,
-                    ),
-                  ],
-                ],
-                {
-                  config: mkMerge([
-                    { services: { portless: { enable: true } } },
-                    mkIf(v.cfg.enable, {
-                      environment: { systemPackages: [v.package, pkgs.openssl, pkgs.lsof, pkgs.nssTools] },
-                      security: {
-                        pki: {
-                          certificateFiles: call(
-                            v.lib.optional,
-                            op(v.cfg.https, "&&", op(v.cfg.caCertificateFile, "!=", null)),
-                            v.cfg.caCertificateFile,
-                          ),
-                        },
-                      },
-                      systemd: {
-                        services: {
-                          portless: {
-                            after: ["network-online.target"],
-                            description: "Portless local development proxy",
-                            serviceConfig: {
-                              ExecStart: getExe(v.serviceRunner),
-                              KillSignal: "SIGTERM",
-                              Restart: "on-failure",
-                              RestartSec: 2,
-                              TimeoutStopSec: 5,
-                              Type: "simple",
-                            },
-                            wantedBy: ["multi-user.target"],
-                            wants: ["network-online.target"],
-                          },
-                          "portless-trust-nss": {
-                            after: ["portless.service"],
-                            description: "Trust the Portless local CA in the user NSS database",
-                            serviceConfig: {
-                              ExecStart: getExe(v.nssTrust),
-                              RemainAfterExit: true,
-                              Type: "oneshot",
-                              User: v.cfg.user,
-                            },
-                            wantedBy: ["multi-user.target"],
-                            wants: ["portless.service"],
+                  {
+                    config: mkMerge([
+                      { services: { portless: { enable: true } } },
+                      mkIf(v.cfg.enable, {
+                        environment: { systemPackages: [v.package, pkgs.openssl, pkgs.lsof, pkgs.nssTools] },
+                        security: {
+                          pki: {
+                            certificateFiles: call(
+                              v.lib.optional,
+                              op(v.cfg.https, "&&", op(v.cfg.caCertificateFile, "!=", null)),
+                              v.cfg.caCertificateFile,
+                            ),
                           },
                         },
-                      },
-                    }),
-                  ]),
-                  options: {
-                    services: {
-                      portless: {
-                        caCertificateFile: call(v.lib.mkOption, {
-                          default: null,
-                          description:
-                            "Public Portless CA PEM to install into the NixOS trust store (OpenSSL,\ncurl, p11-kit). The proxy still generates certs under stateDir; this is\nonly the public CA. `portless trust` is skipped because it is not\nNixOS-aware. Copy a regenerated ~/.portless/ca.pem here and rebuild.\n",
-                          type: call(v.lib.types.nullOr, v.lib.types.path),
-                        }),
-                        enable: call(v.lib.mkEnableOption, "the Portless local development proxy"),
-                        https: call(v.lib.mkOption, {
-                          default: true,
-                          description: "Serve HTTPS and redirect HTTP traffic from port 80.",
-                          type: v.lib.types.bool,
-                        }),
-                        package: call(v.lib.mkOption, {
-                          default: sel(
-                            v.inputs,
-                            "self",
-                            "packages",
-                            nix`${v.pkgs.stdenv.hostPlatform.system}`,
-                            "portless",
-                          ),
-                          description:
-                            "Portless package used by the proxy service and installed system-wide.",
-                          type: v.lib.types.package,
-                        }),
-                        proxyPort: call(v.lib.mkOption, {
-                          default: 443,
-                          description: "Port on which the Portless proxy listens.",
-                          type: v.lib.types.port,
-                        }),
-                        stateDir: call(v.lib.mkOption, {
-                          default: null,
-                          description:
-                            "Portless state directory; defaults to the configured user's ~/.portless.",
-                          type: call(v.lib.types.nullOr, v.lib.types.str),
-                        }),
-                        syncHosts: call(v.lib.mkOption, {
-                          default: true,
-                          description: "Allow the privileged proxy to maintain its /etc/hosts block.",
-                          type: v.lib.types.bool,
-                        }),
-                        tld: call(v.lib.mkOption, {
-                          default: "localhost",
-                          description: "Top-level domain used for Portless route hostnames.",
-                          type: v.lib.types.str,
-                        }),
-                        user: call(v.lib.mkOption, {
-                          default: v.username,
-                          description: "User whose Portless state directory stores routes and certificates.",
-                          type: v.lib.types.str,
-                        }),
-                        wildcard: call(v.lib.mkOption, {
-                          default: false,
-                          description: "Allow unregistered subdomains to fall back to a parent route.",
-                          type: v.lib.types.bool,
-                        }),
+                        systemd: {
+                          services: {
+                            portless: {
+                              after: ["network-online.target"],
+                              description: "Portless local development proxy",
+                              serviceConfig: {
+                                ExecStart: getExe(v.serviceRunner),
+                                KillSignal: "SIGTERM",
+                                Restart: "on-failure",
+                                RestartSec: 2,
+                                TimeoutStopSec: 5,
+                                Type: "simple",
+                              },
+                              wantedBy: ["multi-user.target"],
+                              wants: ["network-online.target"],
+                            },
+                            "portless-trust-nss": {
+                              after: ["portless.service"],
+                              description: "Trust the Portless local CA in the user NSS database",
+                              serviceConfig: {
+                                ExecStart: getExe(v.nssTrust),
+                                RemainAfterExit: true,
+                                Type: "oneshot",
+                                User: v.cfg.user,
+                              },
+                              wantedBy: ["multi-user.target"],
+                              wants: ["portless.service"],
+                            },
+                          },
+                        },
+                      }),
+                    ]),
+                    options: {
+                      services: {
+                        portless: {
+                          caCertificateFile: call(v.lib.mkOption, {
+                            default: null,
+                            description:
+                              "Public Portless CA PEM to install into the NixOS trust store (OpenSSL,\ncurl, p11-kit). The proxy still generates certs under stateDir; this is\nonly the public CA. `portless trust` is skipped because it is not\nNixOS-aware. Copy a regenerated ~/.portless/ca.pem here and rebuild.\n",
+                            type: call(v.lib.types.nullOr, v.lib.types.path),
+                          }),
+                          enable: call(v.lib.mkEnableOption, "the Portless local development proxy"),
+                          https: call(v.lib.mkOption, {
+                            default: true,
+                            description: "Serve HTTPS and redirect HTTP traffic from port 80.",
+                            type: v.lib.types.bool,
+                          }),
+                          package: call(v.lib.mkOption, {
+                            default: sel(
+                              v.inputs,
+                              "self",
+                              "packages",
+                              nix`${v.pkgs.stdenv.hostPlatform.system}`,
+                              "portless",
+                            ),
+                            description:
+                              "Portless package used by the proxy service and installed system-wide.",
+                            type: v.lib.types.package,
+                          }),
+                          proxyPort: call(v.lib.mkOption, {
+                            default: 443,
+                            description: "Port on which the Portless proxy listens.",
+                            type: v.lib.types.port,
+                          }),
+                          stateDir: call(v.lib.mkOption, {
+                            default: null,
+                            description:
+                              "Portless state directory; defaults to the configured user's ~/.portless.",
+                            type: call(v.lib.types.nullOr, v.lib.types.str),
+                          }),
+                          syncHosts: call(v.lib.mkOption, {
+                            default: true,
+                            description: "Allow the privileged proxy to maintain its /etc/hosts block.",
+                            type: v.lib.types.bool,
+                          }),
+                          tld: call(v.lib.mkOption, {
+                            default: "localhost",
+                            description: "Top-level domain used for Portless route hostnames.",
+                            type: v.lib.types.str,
+                          }),
+                          user: call(v.lib.mkOption, {
+                            default: v.username,
+                            description:
+                              "User whose Portless state directory stores routes and certificates.",
+                            type: v.lib.types.str,
+                          }),
+                          wildcard: call(v.lib.mkOption, {
+                            default: false,
+                            description: "Allow unregistered subdomains to fall back to a parent route.",
+                            type: v.lib.types.bool,
+                          }),
+                        },
                       },
                     },
                   },
-                },
-              ),
+                ),
             ),
           },
         },

@@ -11,6 +11,9 @@
   system ? "x86_64-linux",
   nixpkgs ? import ./nixpkgs.nix,
   attr ? "toplevel",
+  # A function of the evaluated config, instead of the toplevel (tests read
+  # option values with it).
+  select ? null,
 }:
 let
   eval =
@@ -22,4 +25,4 @@ let
         configuration.imports = [ configuration ] ++ modules;
       };
 in
-eval.config.system.build.${attr}
+if select != null then select eval.config else eval.config.system.build.${attr}

@@ -18,6 +18,7 @@
   "include": [
     "src",
     "features",
+    "examples",
     "test",
     "modules",
     "alchemy.run.ts", "darwin.run.ts"

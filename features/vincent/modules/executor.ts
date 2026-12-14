@@ -7,6 +7,7 @@ import {
   lam,
   letIn,
   mkIf,
+  module,
   nix,
   op,
   pkgs,
@@ -24,30 +25,31 @@ export default lam(
       flake: {
         modules: {
           homeManager: {
-            executor: lam(
+            executor: module.homeManager(
               { formals: ["config", "lib", "pkgs"], ellipsis: true },
-              letIn(
-                [
+              ({ config, pkgs }) =>
+                letIn(
                   [
-                    "agentBrowserPackage",
-                    sel(
-                      v.inputs,
-                      "self",
-                      "packages",
-                      nix`${v.pkgs.stdenv.hostPlatform.system}`,
-                      "agent-browser",
-                    ),
-                  ],
-                  [
-                    "agentBrowserProxy",
-                    call(v.pkgs.writeShellApplication, {
-                      name: "executor-agent-browser-mcp-proxy",
-                      text: nix`exec ${getExe(pkgs["mcp-proxy"])} \\
+                    [
+                      "agentBrowserPackage",
+                      sel(
+                        v.inputs,
+                        "self",
+                        "packages",
+                        nix`${v.pkgs.stdenv.hostPlatform.system}`,
+                        "agent-browser",
+                      ),
+                    ],
+                    [
+                      "agentBrowserProxy",
+                      call(v.pkgs.writeShellApplication, {
+                        name: "executor-agent-browser-mcp-proxy",
+                        text: nix`exec ${getExe(pkgs["mcp-proxy"])} \\
   --host 127.0.0.1 \\
   --port ${call(v.toString, v.agentBrowserProxyPort)} \\
   --transport streamablehttp \\
   --no-stateless \\
-  -e HOME ${v.config.home.homeDirectory} \\
+  -e HOME ${config.home.homeDirectory} \\
   -e AGENT_BROWSER_AUTO_CONNECT 1 \\
   -e AGENT_BROWSER_IDLE_TIMEOUT_MS 0 \\
   -e AGENT_BROWSER_SESSION executor \\
@@ -57,60 +59,72 @@ export default lam(
     --idle-timeout 0 \\
     mcp
 `,
-                    }),
-                  ],
-                  ["agentBrowserProxyPort", 4790],
-                  [
-                    "archOpsPackage",
-                    sel(
-                      v.inputs,
-                      "self",
-                      "packages",
-                      nix`${v.pkgs.stdenv.hostPlatform.system}`,
-                      "arch-ops-server",
-                    ),
-                  ],
-                  [
-                    "bitwardenSecretTools",
-                    sel(
-                      v.inputs,
-                      "self",
-                      "packages",
-                      nix`${v.pkgs.stdenv.hostPlatform.system}`,
-                      "bitwarden-secret-tools",
-                    ),
-                  ],
-                  [
-                    "codeburnPackage",
-                    sel(v.inputs, "self", "packages", nix`${v.pkgs.stdenv.hostPlatform.system}`, "codeburn"),
-                  ],
-                  [
-                    "declarations",
-                    call(sel(call(v.pkgs.formats.json, {}), "generate"), "executor-mcp-declarations.json", {
-                      servers: v.mcpServers,
-                    }),
-                  ],
-                  [
-                    "executorDaemon",
-                    call(v.pkgs.writeShellApplication, {
-                      name: "executor-daemon",
-                      runtimeInputs: [pkgs.coreutils],
-                      text: nix`mkdir -p ${call(v.lib.escapeShellArg, nix`${v.executorDataDirectory}/logs`)}
+                      }),
+                    ],
+                    ["agentBrowserProxyPort", 4790],
+                    [
+                      "archOpsPackage",
+                      sel(
+                        v.inputs,
+                        "self",
+                        "packages",
+                        nix`${v.pkgs.stdenv.hostPlatform.system}`,
+                        "arch-ops-server",
+                      ),
+                    ],
+                    [
+                      "bitwardenSecretTools",
+                      sel(
+                        v.inputs,
+                        "self",
+                        "packages",
+                        nix`${v.pkgs.stdenv.hostPlatform.system}`,
+                        "bitwarden-secret-tools",
+                      ),
+                    ],
+                    [
+                      "codeburnPackage",
+                      sel(
+                        v.inputs,
+                        "self",
+                        "packages",
+                        nix`${v.pkgs.stdenv.hostPlatform.system}`,
+                        "codeburn",
+                      ),
+                    ],
+                    [
+                      "declarations",
+                      call(sel(call(v.pkgs.formats.json, {}), "generate"), "executor-mcp-declarations.json", {
+                        servers: v.mcpServers,
+                      }),
+                    ],
+                    [
+                      "executorDaemon",
+                      call(v.pkgs.writeShellApplication, {
+                        name: "executor-daemon",
+                        runtimeInputs: [pkgs.coreutils],
+                        text: nix`mkdir -p ${call(v.lib.escapeShellArg, nix`${v.executorDataDirectory}/logs`)}
 exec ${getExe(v.executorPackage)} daemon run --foreground --port 4789 --hostname 127.0.0.1
 `,
-                    }),
-                  ],
-                  ["executorDataDirectory", nix`${v.config.home.homeDirectory}/.executor`],
-                  [
-                    "executorPackage",
-                    sel(v.inputs, "self", "packages", nix`${v.pkgs.stdenv.hostPlatform.system}`, "executor"),
-                  ],
-                  [
-                    "executorSync",
-                    call(v.pkgs.writeShellApplication, {
-                      name: "executor-sync",
-                      runtimeInputs: [pkgs.bun, pkgs.coreutils],
-                      text: nix`export EXECUTOR_DATA_DIR=${call(v.lib.escapeShellArg, v.executorDataDirectory)}
+                      }),
+                    ],
+                    ["executorDataDirectory", nix`${config.home.homeDirectory}/.executor`],
+                    [
+                      "executorPackage",
+                      sel(
+                        v.inputs,
+                        "self",
+                        "packages",
+                        nix`${v.pkgs.stdenv.hostPlatform.system}`,
+                        "executor",
+                      ),
+                    ],
+                    [
+                      "executorSync",
+                      call(v.pkgs.writeShellApplication, {
+                        name: "executor-sync",
+                        runtimeInputs: [pkgs.bun, pkgs.coreutils],
+                        text: nix`export EXECUTOR_DATA_DIR=${call(v.lib.escapeShellArg, v.executorDataDirectory)}
 export EXECUTOR_DECLARATIONS=${call(v.lib.escapeShellArg, v.declarations)}
 export EXECUTOR_BIN=${call(v.lib.escapeShellArg, getExe(v.executorPackage))}
 export EXECUTOR_URL=http://127.0.0.1:4789
@@ -127,244 +141,245 @@ for attempt in $(seq 1 60); do
 done
 exec ${getExe(pkgs.bun)} ${source("modules/executor/assets/sync.ts")}
 `,
-                    }),
-                  ],
-                  [
-                    "mcpServers",
-                    op(
-                      [
-                        {
-                          args: [],
-                          command: getExe(v.archOpsPackage),
-                          description: "MCP server for Arch Linux package and documentation operations.",
-                          name: "Arch Linux operations",
-                          slug: "arch-ops",
-                          transport: "stdio",
-                        },
-                        {
-                          args: ["mcp"],
-                          command: getExe(v.codeburnPackage),
-                          description: "Local coding-agent usage and savings analytics.",
-                          name: "CodeBurn",
-                          slug: "codeburn",
-                          transport: "stdio",
-                        },
-                        {
-                          description: "Fast, persistent browser automation with a compact MCP tool profile.",
-                          endpoint: nix`http://127.0.0.1:${call(v.toString, v.agentBrowserProxyPort)}/mcp`,
-                          name: "Agent Browser",
-                          remoteTransport: "streamable-http",
-                          slug: "agent-browser",
-                          transport: "remote",
-                        },
-                        {
-                          args: [
-                            nix`OPENPENCIL_MCP_ROOT=${v.config.home.homeDirectory}`,
-                            getExe(
-                              sel(
-                                v.inputs,
-                                "self",
-                                "packages",
-                                nix`${v.pkgs.stdenv.hostPlatform.system}`,
-                                "open-pencil-mcp",
+                      }),
+                    ],
+                    [
+                      "mcpServers",
+                      op(
+                        [
+                          {
+                            args: [],
+                            command: getExe(v.archOpsPackage),
+                            description: "MCP server for Arch Linux package and documentation operations.",
+                            name: "Arch Linux operations",
+                            slug: "arch-ops",
+                            transport: "stdio",
+                          },
+                          {
+                            args: ["mcp"],
+                            command: getExe(v.codeburnPackage),
+                            description: "Local coding-agent usage and savings analytics.",
+                            name: "CodeBurn",
+                            slug: "codeburn",
+                            transport: "stdio",
+                          },
+                          {
+                            description:
+                              "Fast, persistent browser automation with a compact MCP tool profile.",
+                            endpoint: nix`http://127.0.0.1:${call(v.toString, v.agentBrowserProxyPort)}/mcp`,
+                            name: "Agent Browser",
+                            remoteTransport: "streamable-http",
+                            slug: "agent-browser",
+                            transport: "remote",
+                          },
+                          {
+                            args: [
+                              nix`OPENPENCIL_MCP_ROOT=${config.home.homeDirectory}`,
+                              getExe(
+                                sel(
+                                  v.inputs,
+                                  "self",
+                                  "packages",
+                                  nix`${v.pkgs.stdenv.hostPlatform.system}`,
+                                  "open-pencil-mcp",
+                                ),
                               ),
-                            ),
-                          ],
-                          command: nix`${pkgs.coreutils}/bin/env`,
-                          description: "Inspect and edit designs in the running OpenPencil app.",
-                          name: "OpenPencil",
-                          slug: "open-pencil",
-                          transport: "stdio",
-                        },
-                        {
-                          args: [
-                            "exec",
-                            "--item",
-                            "secret--context7--api-key",
-                            "--",
-                            getExe(pkgs["context7-mcp"]),
-                          ],
-                          command: nix`${v.bitwardenSecretTools}/bin/bw-secret`,
-                          description: "Up-to-date library documentation and code examples.",
-                          name: "Context7",
-                          slug: "context7",
-                          transport: "stdio",
-                        },
-                        {
-                          args: [
-                            "exec",
-                            "--item",
-                            "secret--github--personal-access-token",
-                            "--",
-                            getExe(pkgs["github-mcp-server"]),
-                            "stdio",
-                          ],
-                          command: nix`${v.bitwardenSecretTools}/bin/bw-secret`,
-                          description: "GitHub repositories, pull requests, issues, and workflows.",
-                          name: "GitHub",
-                          slug: "github",
-                          transport: "stdio",
-                        },
-                        {
-                          args: op(
-                            ["run", "-i", "--rm"],
-                            "++",
-                            op(
-                              ifElse(
-                                v.pkgs.stdenv.hostPlatform.isLinux,
-                                ["--network", "host", "-e", "PGEDGE_DB_HOST=127.0.0.1"],
+                            ],
+                            command: nix`${pkgs.coreutils}/bin/env`,
+                            description: "Inspect and edit designs in the running OpenPencil app.",
+                            name: "OpenPencil",
+                            slug: "open-pencil",
+                            transport: "stdio",
+                          },
+                          {
+                            args: [
+                              "exec",
+                              "--item",
+                              "secret--context7--api-key",
+                              "--",
+                              getExe(pkgs["context7-mcp"]),
+                            ],
+                            command: nix`${v.bitwardenSecretTools}/bin/bw-secret`,
+                            description: "Up-to-date library documentation and code examples.",
+                            name: "Context7",
+                            slug: "context7",
+                            transport: "stdio",
+                          },
+                          {
+                            args: [
+                              "exec",
+                              "--item",
+                              "secret--github--personal-access-token",
+                              "--",
+                              getExe(pkgs["github-mcp-server"]),
+                              "stdio",
+                            ],
+                            command: nix`${v.bitwardenSecretTools}/bin/bw-secret`,
+                            description: "GitHub repositories, pull requests, issues, and workflows.",
+                            name: "GitHub",
+                            slug: "github",
+                            transport: "stdio",
+                          },
+                          {
+                            args: op(
+                              ["run", "-i", "--rm"],
+                              "++",
+                              op(
+                                ifElse(
+                                  v.pkgs.stdenv.hostPlatform.isLinux,
+                                  ["--network", "host", "-e", "PGEDGE_DB_HOST=127.0.0.1"],
+                                  [
+                                    "--add-host",
+                                    "host.docker.internal:host-gateway",
+                                    "-e",
+                                    "PGEDGE_DB_HOST=host.docker.internal",
+                                  ],
+                                ),
+                                "++",
                                 [
-                                  "--add-host",
-                                  "host.docker.internal:host-gateway",
                                   "-e",
-                                  "PGEDGE_DB_HOST=host.docker.internal",
+                                  "PGEDGE_DB_PORT",
+                                  "-e",
+                                  "PGEDGE_DB_NAME",
+                                  "-e",
+                                  "PGEDGE_DB_USER",
+                                  "-e",
+                                  "PGEDGE_DB_PASSWORD",
+                                  "-e",
+                                  "PGEDGE_DB_ALLOW_WRITES",
+                                  "ghcr.io/pgedge/postgres-mcp:latest",
                                 ],
                               ),
-                              "++",
-                              [
-                                "-e",
-                                "PGEDGE_DB_PORT",
-                                "-e",
-                                "PGEDGE_DB_NAME",
-                                "-e",
-                                "PGEDGE_DB_USER",
-                                "-e",
-                                "PGEDGE_DB_PASSWORD",
-                                "-e",
-                                "PGEDGE_DB_ALLOW_WRITES",
-                                "ghcr.io/pgedge/postgres-mcp:latest",
-                              ],
                             ),
-                          ),
-                          command: getExe(pkgs.docker),
-                          createConnection: false,
-                          description: "Read-only PostgreSQL database access through pgEdge MCP.",
-                          envVars: [
-                            "PGEDGE_DB_PORT",
-                            "PGEDGE_DB_NAME",
-                            "PGEDGE_DB_USER",
-                            "PGEDGE_DB_PASSWORD",
-                            "PGEDGE_DB_ALLOW_WRITES",
-                          ],
-                          name: "Postgres SQL MCP",
-                          slug: "postgres_sql_mcp",
-                          transport: "stdio",
-                        },
-                      ],
-                      "++",
-                      call(v.lib.optionals, v.pkgs.stdenv.hostPlatform.isLinux, [
-                        {
-                          args: [],
-                          command: getExe(pkgs["mcp-nixos"]),
-                          description: "NixOS, Home Manager, Darwin, nixpkgs, and Nix docs via mcp-nixos.",
-                          name: "NixOS",
-                          slug: "nixos",
-                          transport: "stdio",
-                        },
-                      ]),
-                    ),
+                            command: getExe(pkgs.docker),
+                            createConnection: false,
+                            description: "Read-only PostgreSQL database access through pgEdge MCP.",
+                            envVars: [
+                              "PGEDGE_DB_PORT",
+                              "PGEDGE_DB_NAME",
+                              "PGEDGE_DB_USER",
+                              "PGEDGE_DB_PASSWORD",
+                              "PGEDGE_DB_ALLOW_WRITES",
+                            ],
+                            name: "Postgres SQL MCP",
+                            slug: "postgres_sql_mcp",
+                            transport: "stdio",
+                          },
+                        ],
+                        "++",
+                        call(v.lib.optionals, v.pkgs.stdenv.hostPlatform.isLinux, [
+                          {
+                            args: [],
+                            command: getExe(pkgs["mcp-nixos"]),
+                            description: "NixOS, Home Manager, Darwin, nixpkgs, and Nix docs via mcp-nixos.",
+                            name: "NixOS",
+                            slug: "nixos",
+                            transport: "stdio",
+                          },
+                        ]),
+                      ),
+                    ],
+                    [
+                      "serviceEnvironment",
+                      {
+                        BW_SECRET_CONFIG: nix`${config.xdg.configHome}/bw-secret/secrets.json`,
+                        EXECUTOR_DATA_DIR: v.executorDataDirectory,
+                        EXECUTOR_SCOPE_DIR: v.executorDataDirectory,
+                        EXECUTOR_SERVICE_VERSION: v.executorPackage.version,
+                        EXECUTOR_SUPERVISED: "1",
+                      },
+                    ],
                   ],
-                  [
-                    "serviceEnvironment",
-                    {
-                      BW_SECRET_CONFIG: nix`${v.config.xdg.configHome}/bw-secret/secrets.json`,
-                      EXECUTOR_DATA_DIR: v.executorDataDirectory,
-                      EXECUTOR_SCOPE_DIR: v.executorDataDirectory,
-                      EXECUTOR_SERVICE_VERSION: v.executorPackage.version,
-                      EXECUTOR_SUPERVISED: "1",
+                  {
+                    home: {
+                      file: { ".executor/logs/.keep": { text: "" } },
+                      packages: [v.agentBrowserPackage, v.executorPackage, v.executorSync],
                     },
-                  ],
-                ],
-                {
-                  home: {
-                    file: { ".executor/logs/.keep": { text: "" } },
-                    packages: [v.agentBrowserPackage, v.executorPackage, v.executorSync],
-                  },
-                  launchd: {
-                    agents: {
-                      "agent-browser-mcp-proxy": mkIf(v.pkgs.stdenv.hostPlatform.isDarwin, {
-                        config: {
-                          KeepAlive: true,
-                          ProcessType: "Background",
-                          ProgramArguments: [getExe(v.agentBrowserProxy)],
-                          RunAtLoad: true,
-                          StandardErrorPath: nix`${v.executorDataDirectory}/logs/agent-browser-mcp-proxy.error.log`,
-                          StandardOutPath: nix`${v.executorDataDirectory}/logs/agent-browser-mcp-proxy.log`,
-                          WorkingDirectory: v.config.home.homeDirectory,
-                        },
-                        enable: true,
-                      }),
-                      executor: mkIf(v.pkgs.stdenv.hostPlatform.isDarwin, {
-                        config: {
-                          EnvironmentVariables: v.serviceEnvironment,
-                          KeepAlive: { SuccessfulExit: false },
-                          ProcessType: "Background",
-                          ProgramArguments: [getExe(v.executorDaemon)],
-                          RunAtLoad: true,
-                          StandardErrorPath: nix`${v.executorDataDirectory}/logs/daemon.error.log`,
-                          StandardOutPath: nix`${v.executorDataDirectory}/logs/daemon.log`,
-                          WorkingDirectory: v.config.home.homeDirectory,
-                        },
-                        enable: true,
-                      }),
-                      "executor-mcp-sync": mkIf(v.pkgs.stdenv.hostPlatform.isDarwin, {
-                        config: {
-                          ProcessType: "Background",
-                          ProgramArguments: [getExe(v.executorSync)],
-                          RunAtLoad: true,
-                        },
-                        enable: true,
-                      }),
-                    },
-                  },
-                  systemd: {
-                    user: {
-                      services: {
-                        "agent-browser-mcp-proxy": mkIf(v.pkgs.stdenv.hostPlatform.isLinux, {
-                          Install: { WantedBy: ["default.target"] },
-                          Service: {
-                            ExecStart: getExe(v.agentBrowserProxy),
-                            Restart: "always",
-                            RestartSec: "2",
-                            WorkingDirectory: v.config.home.homeDirectory,
+                    launchd: {
+                      agents: {
+                        "agent-browser-mcp-proxy": mkIf(v.pkgs.stdenv.hostPlatform.isDarwin, {
+                          config: {
+                            KeepAlive: true,
+                            ProcessType: "Background",
+                            ProgramArguments: [getExe(v.agentBrowserProxy)],
+                            RunAtLoad: true,
+                            StandardErrorPath: nix`${v.executorDataDirectory}/logs/agent-browser-mcp-proxy.error.log`,
+                            StandardOutPath: nix`${v.executorDataDirectory}/logs/agent-browser-mcp-proxy.log`,
+                            WorkingDirectory: config.home.homeDirectory,
                           },
-                          Unit: {
-                            After: ["graphical-session.target", "network-online.target"],
-                            Description: "Persistent Agent Browser MCP proxy",
-                          },
+                          enable: true,
                         }),
-                        executor: mkIf(v.pkgs.stdenv.hostPlatform.isLinux, {
-                          Install: { WantedBy: ["default.target"] },
-                          Service: {
-                            Environment: call(
-                              v.lib.mapAttrsToList,
-                              lam("name", lam("value", nix`${v.name}=${v.value}`)),
-                              v.serviceEnvironment,
-                            ),
-                            ExecStart: getExe(v.executorDaemon),
-                            Restart: "on-failure",
-                            RestartSec: "5",
-                            WorkingDirectory: v.config.home.homeDirectory,
+                        executor: mkIf(v.pkgs.stdenv.hostPlatform.isDarwin, {
+                          config: {
+                            EnvironmentVariables: v.serviceEnvironment,
+                            KeepAlive: { SuccessfulExit: false },
+                            ProcessType: "Background",
+                            ProgramArguments: [getExe(v.executorDaemon)],
+                            RunAtLoad: true,
+                            StandardErrorPath: nix`${v.executorDataDirectory}/logs/daemon.error.log`,
+                            StandardOutPath: nix`${v.executorDataDirectory}/logs/daemon.log`,
+                            WorkingDirectory: config.home.homeDirectory,
                           },
-                          Unit: {
-                            After: ["network-online.target"],
-                            Description: "Executor MCP integration daemon",
-                          },
+                          enable: true,
                         }),
-                        "executor-mcp-sync": mkIf(v.pkgs.stdenv.hostPlatform.isLinux, {
-                          Install: { WantedBy: ["default.target"] },
-                          Service: { ExecStart: nix`${getExe(v.executorSync)}`, Type: "oneshot" },
-                          Unit: {
-                            After: ["executor.service", "agent-browser-mcp-proxy.service"],
-                            Description: "Reconcile Executor MCP declarations",
-                            Requires: ["executor.service", "agent-browser-mcp-proxy.service"],
+                        "executor-mcp-sync": mkIf(v.pkgs.stdenv.hostPlatform.isDarwin, {
+                          config: {
+                            ProcessType: "Background",
+                            ProgramArguments: [getExe(v.executorSync)],
+                            RunAtLoad: true,
                           },
+                          enable: true,
                         }),
                       },
                     },
+                    systemd: {
+                      user: {
+                        services: {
+                          "agent-browser-mcp-proxy": mkIf(v.pkgs.stdenv.hostPlatform.isLinux, {
+                            Install: { WantedBy: ["default.target"] },
+                            Service: {
+                              ExecStart: getExe(v.agentBrowserProxy),
+                              Restart: "always",
+                              RestartSec: "2",
+                              WorkingDirectory: config.home.homeDirectory,
+                            },
+                            Unit: {
+                              After: ["graphical-session.target", "network-online.target"],
+                              Description: "Persistent Agent Browser MCP proxy",
+                            },
+                          }),
+                          executor: mkIf(v.pkgs.stdenv.hostPlatform.isLinux, {
+                            Install: { WantedBy: ["default.target"] },
+                            Service: {
+                              Environment: call(
+                                v.lib.mapAttrsToList,
+                                lam("name", lam("value", nix`${v.name}=${v.value}`)),
+                                v.serviceEnvironment,
+                              ),
+                              ExecStart: getExe(v.executorDaemon),
+                              Restart: "on-failure",
+                              RestartSec: "5",
+                              WorkingDirectory: config.home.homeDirectory,
+                            },
+                            Unit: {
+                              After: ["network-online.target"],
+                              Description: "Executor MCP integration daemon",
+                            },
+                          }),
+                          "executor-mcp-sync": mkIf(v.pkgs.stdenv.hostPlatform.isLinux, {
+                            Install: { WantedBy: ["default.target"] },
+                            Service: { ExecStart: nix`${getExe(v.executorSync)}`, Type: "oneshot" },
+                            Unit: {
+                              After: ["executor.service", "agent-browser-mcp-proxy.service"],
+                              Description: "Reconcile Executor MCP declarations",
+                              Requires: ["executor.service", "agent-browser-mcp-proxy.service"],
+                            },
+                          }),
+                        },
+                      },
+                    },
                   },
-                },
-              ),
+                ),
             ),
           },
         },

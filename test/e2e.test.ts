@@ -148,6 +148,9 @@ describe.skipIf(!linux)("Nix.Machine + Nix.Home on two NixOS VMs", () => {
     for (const bin of ["jq", "rg", "eza", "7z", "tmux", "starship", "zoxide", "fzf", "0fetch"]) {
       expect(asAlice(`command -v ${bin}`)).toContain("/");
     }
+    // Typed modules (Nix.module.*): typed `config` reads, rendered and deployed.
+    expect(ssh(SERVER, "cat /etc/alchemix-typed")).toBe("server from a typed module");
+    expect(asAlice("cat ~/.config/alchemix-typed")).toBe("home /home/alice, typed");
     // Derivations written in TypeScript (features/packages.ts).
     expect(asAlice("greet")).toBe("hello from a TypeScript derivation");
     expect(asAlice("mkdir -p /tmp/t/a/b && cd /tmp/t && ls-tree 2")).toMatch(/a\n.*b/s);

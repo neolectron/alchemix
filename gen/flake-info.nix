@@ -10,6 +10,7 @@ in
     names (flake.homeModules or { })
     ++ names (flake.homeManagerModules or { })
     ++ names (flake.modules.homeManager or { });
+  darwin = names (flake.darwinModules or { }) ++ names (flake.modules.darwin or { });
   nixosConfigurations = names (flake.nixosConfigurations or { });
   darwinConfigurations = names (flake.darwinConfigurations or { });
   homeConfigurations = names (flake.homeConfigurations or { });

@@ -5,12 +5,20 @@
  * Variables keep their Nix scoping, so the result means exactly the
  * original. `raw("…")` is left only for what has no form.
  */
+import type { Cls } from "./classify.ts";
 import { type Bind, type Node, text } from "./parse.ts";
+
+/** Option names of a class: `{ programs: { g: { tmux: { g: { enable: {} } } } } }`. */
+export type Shape = Record<string, { g?: Shape }>;
 
 const unparen = (n: Node): Node => (n.t === "paren" ? unparen(n.e) : n);
 
 export interface Stats {
   typed: number;
+  /** Modules typed by their class's options (`module.nixos(…)`…). */
+  modules: number;
+  /** `config.x.y` reads typed from the options. */
+  typedReads: number;
   /** References to Nix variables (`v.x`), resolved by Nix's scoping. */
   refs: number;
   raw: number;
@@ -20,7 +28,7 @@ export interface Stats {
 export class Converter {
   readonly src: string;
   readonly packages: Set<string>;
-  readonly stats: Stats = { typed: 0, refs: 0, raw: 0, rawChars: 0 };
+  readonly stats: Stats = { typed: 0, modules: 0, typedReads: 0, refs: 0, raw: 0, rawChars: 0 };
   /** Helpers the generated code uses (for its import line). */
   readonly used = new Set<string>();
   constructor(src: string, packages: Set<string>) {
@@ -181,11 +189,83 @@ export class Converter {
     return /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(k) && k !== "__proto__" ? k : JSON.stringify(k);
   }
 
-  /** `v.name` / `v["name"]` and further static attribute names. */
-  refCode(names: string[]) {
+  /**
+   * A variable and static attribute names. `config.x.y` of a typed module
+   * (an option path its class has) stays `config.x.y`, typed; any other
+   * variable is `v.name…`, resolved by Nix's scoping, untyped.
+   */
+  refCode(names: string[], bound: Set<string>) {
+    const props = (ks: string[]) => ks.map((k) => (/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(k) ? `.${k}` : `[${JSON.stringify(k)}]`)).join("");
+    const cls = Converter.typedCls(bound, names[0]!);
+    if (cls && names[0] === "config" && this.shapeHas(cls, names.slice(1))) {
+      this.stats.typedReads++;
+      return `config${props(names.slice(1))}`;
+    }
+    if (cls && names[0] === "pkgs" && names.length === 1) return "pkgs";
     this.used.add("v");
     this.stats.refs++;
-    return `v${names.map((k) => (/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(k) ? `.${k}` : `[${JSON.stringify(k)}]`)).join("")}`;
+    return `v${props(names)}`;
+  }
+
+  /** Module classes, per node (classify.ts) and their option names (generated/shape). */
+  sites = new Map<Node, Cls>();
+  shapes: Partial<Record<Cls, Shape>> = {};
+  /** Whether the file uses `module` (typed modules, from the flake's _types.ts). */
+  usesModule = false;
+  private skipSite: Node | undefined;
+
+  /** Whether `path` is an option (or a group of options) of `cls`. */
+  shapeHas(cls: Cls, path: string[]): boolean {
+    let node = this.shapes[cls];
+    if (!node) return false;
+    for (let i = 0; i < path.length; i++) {
+      const e: { g?: Shape } | undefined = Object.hasOwn(node, path[i]!) ? node[path[i]!] : undefined;
+      if (!e) return false;
+      if (!e.g) return i === path.length - 1;
+      node = e.g;
+    }
+    return true;
+  }
+
+  static readonly CLASSES: Cls[] = ["nixos", "homeManager", "darwin"];
+  /** The class a variable is the typed argument of (`config`/`pkgs` of a typed module). */
+  static typedCls(bound: Set<string>, name: string): Cls | undefined {
+    return Converter.CLASSES.find((c) => bound.has(`\0${name}:${c}`));
+  }
+  /** `bound` plus `names` (which shadow typed arguments of the same name). */
+  static scope(bound: Set<string>, names: Iterable<string>) {
+    const s = new Set(bound);
+    for (const n of names) {
+      s.add(n);
+      for (const c of Converter.CLASSES) s.delete(`\0${n}:${c}`);
+    }
+    return s;
+  }
+  static bindNames(bs: Bind[]) {
+    return bs.flatMap((b) => (b.t === "inherit" ? b.names : "static" in b.path[0]! ? [b.path[0].static] : []));
+  }
+
+  /** A module of a known class: `module.<cls>(…)`, its body typed by that class's options. */
+  convModule(n: Node, cls: Cls, bound: Set<string>): string {
+    this.usesModule = true;
+    this.stats.modules++;
+    if (n.t === "lambda") {
+      const names = Converter.formalNames(n);
+      const inner = Converter.scope(bound, names);
+      const typed = n.formals ? ["config", "pkgs"].filter((x) => names.includes(x) && n.arg !== x) : [];
+      for (const t of typed) inner.add(`\0${t}:${cls}`);
+      const params = this.params(n, inner);
+      return `module.${cls}(${params}, (${typed.length ? `{ ${typed.join(", ")} }` : ""}) => (${this.conv(n.body, inner)}))`;
+    }
+    this.skipSite = n;
+    return `module.${cls}(${this.conv(n, bound)})`;
+  }
+
+  /** A lambda's parameters as `lam`/`module` take them. */
+  params(n: Extract<Node, { t: "lambda" }>, inner: Set<string>) {
+    if (!n.formals) return JSON.stringify(n.arg);
+    const fs = n.formals.map((f) => (f.default ? `[${JSON.stringify(f.name)}, ${this.conv(f.default, inner)}]` : JSON.stringify(f.name)));
+    return `{ formals: [${fs.join(", ")}]${n.ellipsis ? ", ellipsis: true" : ""}${n.arg ? `, at: ${JSON.stringify(n.arg)}` : ""} }`;
   }
 
   /** `a.b.c` (a variable and static names) as its names, if it is one. */
@@ -220,7 +300,7 @@ export class Converter {
           const from = b.from && unparen(b.from);
           const chain = from && this.staticChain(from, bound);
           const value = chain
-            ? this.refCode([...chain, name])
+            ? this.refCode([...chain, name], bound)
             : b.from
               ? this.call("sel", [this.conv(b.from, bound), JSON.stringify(name)])
               : (this.used.add("inherited"), "inherited");
@@ -240,6 +320,9 @@ export class Converter {
   }
 
   conv(n: Node, bound: Set<string>): string {
+    const site = this.sites.get(n);
+    if (site && this.skipSite !== n) return this.convModule(n, site, bound);
+    if (this.skipSite === n) this.skipSite = undefined;
     const chain = this.interpChain(n);
     if (chain) return this.typed(this.template(chain, bound));
     switch (n.t) {
@@ -254,14 +337,13 @@ export class Converter {
         return this.typed(this.template(n.parts, bound));
       case "id":
         if ((n.v === "true" || n.v === "false" || n.v === "null") && !bound.has(n.v)) return this.typed(n.v);
-        return this.refCode([n.v]);
+        return this.refCode([n.v], bound);
       case "path":
         return this.typed(this.pathCode(n.v, this.inSrc));
       case "list":
         return `[${n.items.map((i) => this.conv(i, bound)).join(", ")}]`;
       case "attrs": {
-        const inner = new Set(bound);
-        if (n.rec) for (const b of n.binds) b.t === "inherit" ? b.names.forEach((x) => inner.add(x)) : "static" in b.path[0]! && inner.add(b.path[0].static);
+        const inner = n.rec ? Converter.scope(bound, Converter.bindNames(n.binds)) : bound;
         const entries: string[] = [];
         for (const b of n.binds) {
           // `src = …`: a package's sources, read from the original files.
@@ -284,7 +366,7 @@ export class Converter {
         }
         const keys = n.path.map((k) => ("static" in k ? JSON.stringify(k.static) : this.conv(k.dynamic, bound)));
         if (n.or) return this.call("selOr", [this.conv(n.e, bound), `[${keys.join(", ")}]`, this.conv(n.or, bound)]);
-        if (statics && e.t === "id" && !["true", "false", "null"].includes(e.v)) return this.refCode([e.v, ...statics]);
+        if (statics && e.t === "id" && !["true", "false", "null"].includes(e.v)) return this.refCode([e.v, ...statics], bound);
         return this.call("sel", [this.conv(n.e, bound), ...keys]);
       }
       case "has":
@@ -325,18 +407,11 @@ export class Converter {
       case "assert":
         return this.call("assertThen", [this.conv(n.cond, bound), this.conv(n.body, bound)]);
       case "lambda": {
-        const inner = new Set([...bound, ...Converter.formalNames(n)]);
-        let params: string;
-        if (!n.formals) params = JSON.stringify(n.arg);
-        else {
-          const fs = n.formals.map((f) => (f.default ? `[${JSON.stringify(f.name)}, ${this.conv(f.default, inner)}]` : JSON.stringify(f.name)));
-          params = `{ formals: [${fs.join(", ")}]${n.ellipsis ? ", ellipsis: true" : ""}${n.arg ? `, at: ${JSON.stringify(n.arg)}` : ""} }`;
-        }
-        return this.call("lam", [params, this.conv(n.body, inner)]);
+        const inner = Converter.scope(bound, Converter.formalNames(n));
+        return this.call("lam", [this.params(n, inner), this.conv(n.body, inner)]);
       }
       case "let": {
-        const inner = new Set(bound);
-        for (const b of n.binds) b.t === "inherit" ? b.names.forEach((x) => inner.add(x)) : "static" in b.path[0]! && inner.add(b.path[0].static);
+        const inner = Converter.scope(bound, Converter.bindNames(n.binds));
         const bs = this.binds(n.binds, inner, false);
         if (!bs) return this.raw(n);
         return this.call("letIn", [`[${bs.join(", ")}]`, this.conv(n.body, inner)]);

@@ -3,11 +3,19 @@ import { isResolved } from "alchemy/Diff";
 import * as Provider from "alchemy/Provider";
 import { Resource } from "alchemy/Resource";
 import * as Effect from "effect/Effect";
-import type { DarwinConfig } from "../generated/darwin.ts";
-import type { NixosConfig } from "../generated/nixos.ts";
 import type { PackageName } from "../generated/packages.ts";
-import type { HomeConfig } from "../generated/home.ts";
-import { type FlakeConfiguration, type FlakeInput, type FlakeModule, type NixExpr, type Package, pkg } from "./nix.ts";
+import {
+  type DarwinOptions,
+  type FlakeConfiguration,
+  type FlakeInput,
+  type FlakeModule,
+  type HomeOptions,
+  type NixApply,
+  type NixExpr,
+  type NixosOptions,
+  type Package,
+  pkg,
+} from "./nix.ts";
 import {
   evaluate,
   inlineModules,
@@ -66,14 +74,17 @@ export interface MachineProps {
    * @default nix/nixpkgs.nix
    */
   nixpkgs?: string | FlakeInput;
-  /** Modules flakes export, imported as they are: `flakeModules.nixfiles.nixos.terminal`. */
-  imports?: Array<FlakeModule<"nixos">>;
+  /**
+   * Modules: typed ones written in TypeScript (`module.nixos(…)`), and
+   * modules flakes export, imported as they are (`flakeModules.niri.nixos.niri`).
+   */
+  imports?: Array<FlakeModule<"nixos"> | NixApply>;
   /**
    * home-manager users built into the system (`home-manager.users.<name>`),
    * as a NixOS configuration does with the home-manager NixOS module (which
    * must be imported). For a home deployed on its own, use `Nix.Home`.
    */
-  homes?: Record<string, { imports?: Array<FlakeModule<"homeManager">>; config?: HomeConfig }>;
+  homes?: Record<string, { imports?: Array<FlakeModule<"homeManager"> | NixApply>; config?: HomeOptions }>;
   /**
    * Nix secret signing key (`nix key generate-secret`), required with `ssh`.
    * Every closure is signed with it before it is copied, and the machine only
@@ -84,7 +95,7 @@ export interface MachineProps {
    * System config written in TypeScript. Use {@link NixOS} or {@link Darwin}
    * to have it typed against NixOS's or nix-darwin's own options.
    */
-  config?: NixosConfig | DarwinConfig;
+  config?: NixosOptions | DarwinOptions;
   /** Packages for `environment.systemPackages`: nixpkgs names or package refs. */
   packages?: Array<PackageName | Package>;
 }
@@ -217,13 +228,13 @@ type MachineOptions<C> = Omit<MachineProps, "config" | "system"> & { config?: C 
 /** A NixOS machine whose `config` is typed against NixOS's options. */
 export const NixOS = (
   id: string,
-  props: MachineOptions<NixosConfig> & { system?: "x86_64-linux" | "aarch64-linux" },
+  props: MachineOptions<NixosOptions> & { system?: "x86_64-linux" | "aarch64-linux" },
 ) => Machine(id, { ...props, system: props.system ?? "x86_64-linux" });
 
 /** A Mac whose `config` is typed against nix-darwin's options. */
 export const Darwin = (
   id: string,
-  props: MachineOptions<DarwinConfig> & { system?: "aarch64-darwin" | "x86_64-darwin" },
+  props: MachineOptions<DarwinOptions> & { system?: "aarch64-darwin" | "x86_64-darwin" },
 ) => Machine(id, { ...props, system: props.system ?? "aarch64-darwin" });
 
 /**
@@ -270,6 +281,9 @@ export const MachineProvider = () =>
       return { ...output, toplevel };
     }),
     delete: Effect.fn(function* ({ id, olds, session }) {
-      yield* converge(id, olds, [], (m) => session.note(m));
+      // Back to the base configuration alone: the machine's own config,
+      // packages, modules and homes go with it, like bound services.
+      const base = { ...olds, config: undefined, packages: undefined, imports: undefined, homes: undefined };
+      yield* converge(id, base, [], (m) => session.note(m));
     }),
   });

@@ -21,7 +21,7 @@ const KIND = {
 
 type Imported = {
   flake: ReturnType<typeof typescriptFlake>;
-  coverage: { files: number; typed: number; refs: number; raw: number };
+  coverage: { files: number; typed: number; modules: number; typedReads: number; refs: number; raw: number; typeErrors: number };
 };
 
 /**
@@ -67,6 +67,23 @@ for (const flake of ["nixfiles", "vincent", "astahmer", "christopher"]) {
       );
       expect(coverage.files).toBe(nixFiles.length);
       expect(coverage.raw).toBe(0);
+    });
+
+    test("modules are typed by their class, and only real mistakes of the original fail to type-check", async () => {
+      const { coverage }: Imported = await import(`../features/${flake}/index.ts`);
+      expect(coverage.modules).toBeGreaterThan(40);
+      expect(coverage.typedReads).toBeGreaterThan(0);
+      // The project type-checks (test/types.test.ts); what didn't is marked
+      // with a ts-expect-error comment: Christopher's darwin `sound` sets
+      // `home.brews`, which nix-darwin doesn't have (no configuration uses it).
+      const marks = (fs.readdirSync(path.join(ROOT, "features", flake), { recursive: true }) as string[])
+        .filter((f) => f.endsWith(".ts"))
+        .flatMap((f) => (fs.readFileSync(path.join(ROOT, "features", flake, f), "utf8").match(/@ts-expect-error found by pnpm import: .*/g) ?? []).map((m) => `${f}: ${m}`));
+      expect(marks.length).toBe(coverage.typeErrors);
+      if (flake === "christopher") {
+        expect(marks).toHaveLength(1);
+        expect(marks[0]).toMatch(/modules\/features\/sound\.ts: .*'home' does not exist in type 'Module<Darwin>'/);
+      } else expect(marks).toEqual([]);
     });
 
     test("every configuration is the same derivation as the flake's", async () => {

@@ -7,6 +7,7 @@ import {
   mkDefault,
   mkMerge,
   mkOrder,
+  module,
   nix,
   pkgs,
   sel,
@@ -20,106 +21,104 @@ export default lam(
     flake: {
       modules: {
         homeManager: {
-          terminal: lam(
+          terminal: module.homeManager(
             { formals: ["config", "lib", "pkgs"], ellipsis: true },
-            letIn([["localBin", nix`${v.config.home.homeDirectory}/.local/bin`]], {
-              home: { packages: withScope(v.pkgs, [v._0fetch, v.eza]), sessionPath: [v.localBin] },
-              programs: {
-                fzf: { enable: true, enableZshIntegration: mkDefault(true) },
-                ghostty: {
-                  enable: true,
-                  settings: mkDefault({
-                    "background-blur": "10",
-                    "background-opacity": "0.9",
-                    "confirm-close-surface": "false",
-                    "mouse-scroll-multiplier": "precision:0,discrete:3",
-                  }),
-                },
-                starship: {
-                  enable: true,
-                  enableZshIntegration: mkDefault(true),
-                  settings: mkDefault({
-                    character: { error_symbol: "[✗](bold red)", success_symbol: "[➜](bold green)" },
-                    directory: { truncate_to_repo: true, truncation_length: 3 },
-                  }),
-                },
-                tmux: {
-                  baseIndex: mkDefault(1),
-                  enable: true,
-                  escapeTime: mkDefault(0),
-                  extraConfig: mkDefault(
-                    "# Automatically renumber windows when one is closed\nset -g renumber-windows on\n\n# Destroy session when the terminal is closed or detached\nset -g destroy-unattached on\n\n# Status bar at the bottom\nset -g status-position bottom\nset -g status-style bg=default,fg=white\nset -g window-status-current-style bg=blue,fg=black,bold\n",
-                  ),
-                  historyLimit: mkDefault(50000),
-                  keyMode: mkDefault("vi"),
-                  mouse: mkDefault(true),
-                  newSession: mkDefault(true),
-                  shortcut: mkDefault("t"),
-                },
-                zoxide: {
-                  enable: true,
-                  enableZshIntegration: mkDefault(true),
-                  options: mkDefault(["--cmd cd"]),
-                },
-                zsh: {
-                  autosuggestion: { enable: mkDefault(true) },
-                  enable: true,
-                  enableCompletion: true,
-                  history: {
-                    append: mkDefault(true),
-                    ignoreDups: mkDefault(true),
-                    save: mkDefault(10000),
-                    share: mkDefault(true),
-                    size: mkDefault(10000),
+            ({ config, pkgs }) =>
+              letIn([["localBin", nix`${config.home.homeDirectory}/.local/bin`]], {
+                home: { packages: withScope(pkgs, [v._0fetch, v.eza]), sessionPath: [v.localBin] },
+                programs: {
+                  fzf: { enable: true, enableZshIntegration: mkDefault(true) },
+                  ghostty: {
+                    enable: true,
+                    settings: mkDefault({
+                      "background-blur": "10",
+                      "background-opacity": "0.9",
+                      "confirm-close-surface": "false",
+                      "mouse-scroll-multiplier": "precision:0,discrete:3",
+                    }),
                   },
-                  historySubstringSearch: { enable: mkDefault(true) },
-                  initContent: mkMerge([
-                    mkOrder(
-                      550,
-                      nix`path=(${call(v.lib.escapeShellArg, v.localBin)} $path)
-`,
+                  starship: {
+                    enable: true,
+                    enableZshIntegration: mkDefault(true),
+                    settings: mkDefault({
+                      character: { error_symbol: "[✗](bold red)", success_symbol: "[➜](bold green)" },
+                      directory: { truncate_to_repo: true, truncation_length: 3 },
+                    }),
+                  },
+                  tmux: {
+                    baseIndex: mkDefault(1),
+                    enable: true,
+                    escapeTime: mkDefault(0),
+                    extraConfig: mkDefault(
+                      "# Automatically renumber windows when one is closed\nset -g renumber-windows on\n\n# Destroy session when the terminal is closed or detached\nset -g destroy-unattached on\n\n# Status bar at the bottom\nset -g status-position bottom\nset -g status-style bg=default,fg=white\nset -g window-status-current-style bg=blue,fg=black,bold\n",
                     ),
-                    mkOrder(
-                      1500,
-                      nix`if [[ -o interactive ]]; then
+                    historyLimit: mkDefault(50000),
+                    keyMode: mkDefault("vi"),
+                    mouse: mkDefault(true),
+                    newSession: mkDefault(true),
+                    shortcut: mkDefault("t"),
+                  },
+                  zoxide: {
+                    enable: true,
+                    enableZshIntegration: mkDefault(true),
+                    options: mkDefault(["--cmd cd"]),
+                  },
+                  zsh: {
+                    autosuggestion: { enable: mkDefault(true) },
+                    enable: true,
+                    enableCompletion: true,
+                    history: {
+                      append: mkDefault(true),
+                      ignoreDups: mkDefault(true),
+                      save: mkDefault(10000),
+                      share: mkDefault(true),
+                      size: mkDefault(10000),
+                    },
+                    historySubstringSearch: { enable: mkDefault(true) },
+                    initContent: mkMerge([
+                      mkOrder(
+                        550,
+                        nix`path=(${call(v.lib.escapeShellArg, v.localBin)} $path)
+`,
+                      ),
+                      mkOrder(
+                        1500,
+                        nix`if [[ -o interactive ]]; then
   ${call(v.pkgs.lib.getExe, v.pkgs._0fetch)}
 fi
 `,
-                    ),
-                  ]),
-                  plugins: [],
-                  shellAliases: mkDefault({ la: "eza -a", ll: "eza -la" }),
-                  syntaxHighlighting: { enable: mkDefault(true) },
+                      ),
+                    ]),
+                    plugins: [],
+                    shellAliases: mkDefault({ la: "eza -a", ll: "eza -la" }),
+                    syntaxHighlighting: { enable: mkDefault(true) },
+                  },
                 },
-              },
-            }),
+              }),
           ),
         },
         nixos: {
-          terminal: lam(
-            { formals: ["pkgs"], ellipsis: true },
-            {
-              environment: { systemPackages: [pkgs.ghostty, pkgs.p7zip] },
-              nixpkgs: {
-                overlays: [
-                  lam(
-                    "final",
-                    lam("prev", {
-                      _0fetch: sel(
-                        v.inputs,
-                        "zerofetch",
-                        "packages",
-                        nix`${v.final.stdenv.hostPlatform.system}`,
-                        "default",
-                      ),
-                    }),
-                  ),
-                ],
-              },
-              programs: { zsh: { enable: true } },
-              users: { users: { [dyn(nix`${v.username}`)]: { shell: pkgs.zsh } } },
+          terminal: module.nixos({ formals: ["pkgs"], ellipsis: true }, ({ pkgs }) => ({
+            environment: { systemPackages: [pkgs.ghostty, pkgs.p7zip] },
+            nixpkgs: {
+              overlays: [
+                lam(
+                  "final",
+                  lam("prev", {
+                    _0fetch: sel(
+                      v.inputs,
+                      "zerofetch",
+                      "packages",
+                      nix`${v.final.stdenv.hostPlatform.system}`,
+                      "default",
+                    ),
+                  }),
+                ),
+              ],
             },
-          ),
+            programs: { zsh: { enable: true } },
+            users: { users: { [dyn(nix`${v.username}`)]: { shell: pkgs.zsh } } },
+          })),
         },
       },
     },

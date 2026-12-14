@@ -173,4 +173,4 @@ export const flake = typescriptFlake("astahmer", {
 });
 
 /** Values with a TypeScript form, references to Nix variables, and what is left as raw Nix. */
-export const coverage = {"files":84,"typed":2143,"refs":1715,"raw":0,"rawChars":0};
+export const coverage = {"files":84,"typed":2143,"modules":47,"typedReads":87,"refs":1628,"raw":0,"rawChars":0,"typeErrors":0};

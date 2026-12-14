@@ -6,6 +6,7 @@ import {
   lam,
   letIn,
   mkIf,
+  module,
   nix,
   op,
   path,
@@ -24,57 +25,58 @@ export default lam(
       flake: {
         modules: {
           homeManager: {
-            tokitoki: lam(
+            tokitoki: module.homeManager(
               { formals: ["config", "lib", "pkgs"], ellipsis: true },
-              letIn(
-                [
-                  ["activationLib", call(v.import, path("../lib/activation.nix"), { pkgs: inherited })],
-                  ["cmp", nix`${pkgs.diffutils}/bin/cmp`],
-                  ["configFile", nix`${v.config.home.homeDirectory}/.config/tokitoki/config.json`],
-                  ["configTemplate", nix`${source("assets/tokitoki/config.template.json")}`],
-                  ["globalSecretConfig", nix`${source("assets/secret/global.json")}`],
+              ({ config, pkgs }) =>
+                letIn(
                   [
-                    "icloudRoot",
-                    nix`${v.config.home.homeDirectory}/Library/Mobile Documents/com~apple~CloudDocs`,
-                  ],
-                  ["icloudSyncDir", nix`${v.icloudRoot}/tokitoki`],
-                  ["isDarwin", v.pkgs.stdenv.hostPlatform.isDarwin],
-                  ["jq", nix`${pkgs.jq}/bin/jq`],
-                  ["menubarLabel", "org.nix-community.home.tokitoki"],
-                  [
-                    "menubarPlist",
-                    call(
-                      v.pkgs.writeText,
-                      nix`${v.menubarLabel}.plist`,
+                    ["activationLib", call(v.import, path("../lib/activation.nix"), { pkgs: inherited })],
+                    ["cmp", nix`${pkgs.diffutils}/bin/cmp`],
+                    ["configFile", nix`${config.home.homeDirectory}/.config/tokitoki/config.json`],
+                    ["configTemplate", nix`${source("assets/tokitoki/config.template.json")}`],
+                    ["globalSecretConfig", nix`${source("assets/secret/global.json")}`],
+                    [
+                      "icloudRoot",
+                      nix`${config.home.homeDirectory}/Library/Mobile Documents/com~apple~CloudDocs`,
+                    ],
+                    ["icloudSyncDir", nix`${v.icloudRoot}/tokitoki`],
+                    ["isDarwin", v.pkgs.stdenv.hostPlatform.isDarwin],
+                    ["jq", nix`${pkgs.jq}/bin/jq`],
+                    ["menubarLabel", "org.nix-community.home.tokitoki"],
+                    [
+                      "menubarPlist",
                       call(
-                        v.lib.generators.toPlist,
-                        { escape: true },
-                        {
-                          EnvironmentVariables: { TOKITOKI_BIN: nix`${v.tokitoki}/bin/tokitoki` },
-                          KeepAlive: true,
-                          Label: v.menubarLabel,
-                          ProcessType: "Interactive",
-                          ProgramArguments: [nix`${v.tokitokiMenubar}/bin/tokitoki-menubar`],
-                          RunAtLoad: true,
-                          StandardErrorPath: nix`${v.config.home.homeDirectory}/Library/Logs/tokitoki.log`,
-                          StandardOutPath: nix`${v.config.home.homeDirectory}/Library/Logs/tokitoki.log`,
-                          ThrottleInterval: 5,
-                        },
+                        v.pkgs.writeText,
+                        nix`${v.menubarLabel}.plist`,
+                        call(
+                          v.lib.generators.toPlist,
+                          { escape: true },
+                          {
+                            EnvironmentVariables: { TOKITOKI_BIN: nix`${v.tokitoki}/bin/tokitoki` },
+                            KeepAlive: true,
+                            Label: v.menubarLabel,
+                            ProcessType: "Interactive",
+                            ProgramArguments: [nix`${v.tokitokiMenubar}/bin/tokitoki-menubar`],
+                            RunAtLoad: true,
+                            StandardErrorPath: nix`${config.home.homeDirectory}/Library/Logs/tokitoki.log`,
+                            StandardOutPath: nix`${config.home.homeDirectory}/Library/Logs/tokitoki.log`,
+                            ThrottleInterval: 5,
+                          },
+                        ),
                       ),
-                    ),
-                  ],
-                  [
-                    "secretBin",
-                    nix`${sel(v.inputs, "self", "packages", nix`${v.system}`, "secret")}/bin/secret`,
-                  ],
-                  ["secretConfig", nix`${source(".secret.json")}`],
-                  ["syncLabel", "org.nix-community.home.tokitoki-sync"],
-                  [
-                    "syncLauncher",
-                    call(
-                      v.pkgs.writeShellScript,
-                      "tokitoki-sync",
-                      nix`set -eu
+                    ],
+                    [
+                      "secretBin",
+                      nix`${sel(v.inputs, "self", "packages", nix`${v.system}`, "secret")}/bin/secret`,
+                    ],
+                    ["secretConfig", nix`${source(".secret.json")}`],
+                    ["syncLabel", "org.nix-community.home.tokitoki-sync"],
+                    [
+                      "syncLauncher",
+                      call(
+                        v.pkgs.writeShellScript,
+                        "tokitoki-sync",
+                        nix`set -eu
 icloud_root="${v.icloudRoot}"
 if [ ! -d "$icloud_root" ]; then
   echo "tokitoki-sync: waiting for iCloud Drive at $icloud_root" >&2
@@ -82,47 +84,47 @@ if [ ! -d "$icloud_root" ]; then
 fi
 exec "${v.tokitoki}/bin/tokitoki" sync --backend dir --both
 `,
-                    ),
-                  ],
-                  [
-                    "syncPlist",
-                    call(
-                      v.pkgs.writeText,
-                      nix`${v.syncLabel}.plist`,
-                      call(
-                        v.lib.generators.toPlist,
-                        { escape: true },
-                        {
-                          Label: v.syncLabel,
-                          ProcessType: "Background",
-                          ProgramArguments: [
-                            "/bin/sh",
-                            "-c",
-                            nix`/bin/wait4path /nix/store && exec ${call(v.lib.escapeShellArgs, [nix`${v.syncLauncher}`])}`,
-                          ],
-                          RunAtLoad: true,
-                          StandardErrorPath: nix`${v.config.home.homeDirectory}/Library/Logs/tokitoki-sync.log`,
-                          StandardOutPath: nix`${v.config.home.homeDirectory}/Library/Logs/tokitoki-sync.log`,
-                          StartInterval: 300,
-                          ThrottleInterval: 30,
-                        },
                       ),
-                    ),
+                    ],
+                    [
+                      "syncPlist",
+                      call(
+                        v.pkgs.writeText,
+                        nix`${v.syncLabel}.plist`,
+                        call(
+                          v.lib.generators.toPlist,
+                          { escape: true },
+                          {
+                            Label: v.syncLabel,
+                            ProcessType: "Background",
+                            ProgramArguments: [
+                              "/bin/sh",
+                              "-c",
+                              nix`/bin/wait4path /nix/store && exec ${call(v.lib.escapeShellArgs, [nix`${v.syncLauncher}`])}`,
+                            ],
+                            RunAtLoad: true,
+                            StandardErrorPath: nix`${config.home.homeDirectory}/Library/Logs/tokitoki-sync.log`,
+                            StandardOutPath: nix`${config.home.homeDirectory}/Library/Logs/tokitoki-sync.log`,
+                            StartInterval: 300,
+                            ThrottleInterval: 30,
+                          },
+                        ),
+                      ),
+                    ],
+                    ["system", v.pkgs.stdenv.hostPlatform.system],
+                    ["tokitoki", sel(v.inputs, "self", "packages", nix`${v.system}`, "tokitoki")],
+                    [
+                      "tokitokiMenubar",
+                      sel(v.inputs, "self", "packages", nix`${v.system}`, "tokitoki-menubar"),
+                    ],
                   ],
-                  ["system", v.pkgs.stdenv.hostPlatform.system],
-                  ["tokitoki", sel(v.inputs, "self", "packages", nix`${v.system}`, "tokitoki")],
-                  [
-                    "tokitokiMenubar",
-                    sel(v.inputs, "self", "packages", nix`${v.system}`, "tokitoki-menubar"),
-                  ],
-                ],
-                {
-                  home: {
-                    activation: {
-                      tokitokiConfig: call(
-                        v.lib.hm.dag.entryAfter,
-                        ["writeBoundary"],
-                        nix`config_dir="${v.config.home.homeDirectory}/.config/tokitoki"
+                  {
+                    home: {
+                      activation: {
+                        tokitokiConfig: call(
+                          v.lib.hm.dag.entryAfter,
+                          ["writeBoundary"],
+                          nix`config_dir="${config.home.homeDirectory}/.config/tokitoki"
 config_file="${v.configFile}"
 config_template="${v.configTemplate}"
 candidate_config="$config_file.next.$$"
@@ -268,14 +270,14 @@ fi
 
 ${pkgs.coreutils}/bin/rm -f "$candidate_config" "$candidate_with_secrets" "$current_sorted" "$candidate_sorted"
 `,
-                      ),
-                      tokitokiLaunchd: mkIf(
-                        v.isDarwin,
-                        call(
-                          v.lib.hm.dag.entryAfter,
-                          ["tokitokiConfig"],
-                          nix`. ${v.activationLib}
-agents_dir="${v.config.home.homeDirectory}/Library/LaunchAgents"
+                        ),
+                        tokitokiLaunchd: mkIf(
+                          v.isDarwin,
+                          call(
+                            v.lib.hm.dag.entryAfter,
+                            ["tokitokiConfig"],
+                            nix`. ${v.activationLib}
+agents_dir="${config.home.homeDirectory}/Library/LaunchAgents"
 
 # Replace the legacy hand-installed agent so it cannot run beside
 # the Nix-managed process or resurrect itself at the next login.
@@ -293,18 +295,22 @@ fi
 nixfiles_launch_agent_install "${v.menubarLabel}" "${v.menubarPlist}"
 nixfiles_launch_agent_install "${v.syncLabel}" "${v.syncPlist}"
 `,
+                          ),
                         ),
+                      },
+                      packages: op(
+                        [v.tokitoki],
+                        "++",
+                        call(v.lib.optionals, v.isDarwin, [v.tokitokiMenubar]),
                       ),
+                      shellAliases: mkIf(v.isDarwin, {
+                        "tokitoki-restart":
+                          'launchctl kickstart -k "gui/$(id -u)/org.nix-community.home.tokitoki"',
+                        "tokitoki-status": 'launchctl print "gui/$(id -u)/org.nix-community.home.tokitoki"',
+                      }),
                     },
-                    packages: op([v.tokitoki], "++", call(v.lib.optionals, v.isDarwin, [v.tokitokiMenubar])),
-                    shellAliases: mkIf(v.isDarwin, {
-                      "tokitoki-restart":
-                        'launchctl kickstart -k "gui/$(id -u)/org.nix-community.home.tokitoki"',
-                      "tokitoki-status": 'launchctl print "gui/$(id -u)/org.nix-community.home.tokitoki"',
-                    }),
                   },
-                },
-              ),
+                ),
             ),
           },
         },

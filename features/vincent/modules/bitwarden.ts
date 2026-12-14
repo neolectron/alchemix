@@ -7,6 +7,7 @@ import {
   lam,
   letIn,
   mkIf,
+  module,
   nix,
   op,
   pkgs,
@@ -23,120 +24,125 @@ export default lam(
       flake: {
         modules: {
           homeManager: {
-            bitwarden: lam(
+            bitwarden: module.homeManager(
               { formals: ["config", "lib", "pkgs"], ellipsis: true },
-              letIn(
-                [
+              ({ config, pkgs }) =>
+                letIn(
                   [
-                    "declaredSecrets",
-                    call(
-                      v.map,
-                      lam(
-                        "secret",
-                        letIn(
-                          [
+                    [
+                      "declaredSecrets",
+                      call(
+                        v.map,
+                        lam(
+                          "secret",
+                          letIn(
                             [
-                              "declaredDestinations",
-                              op(
-                                call(v.lib.optionalAttrs, op(v.environmentVariable, "!=", null), {
-                                  environment: { name: v.environmentVariable, path: v.environmentPath },
-                                }),
-                                "//",
-                                call(v.lib.optionalAttrs, op(v.fileDestination, "!=", null), {
-                                  file: op(
-                                    { path: v.filePath },
-                                    "//",
-                                    call(
-                                      v.lib.optionalAttrs,
-                                      op(selOr(v.fileDestination, ["argument"], null), "!=", null),
-                                      { argument: v.fileDestination.argument },
+                              [
+                                "declaredDestinations",
+                                op(
+                                  call(v.lib.optionalAttrs, op(v.environmentVariable, "!=", null), {
+                                    environment: { name: v.environmentVariable, path: v.environmentPath },
+                                  }),
+                                  "//",
+                                  call(v.lib.optionalAttrs, op(v.fileDestination, "!=", null), {
+                                    file: op(
+                                      { path: v.filePath },
+                                      "//",
+                                      call(
+                                        v.lib.optionalAttrs,
+                                        op(selOr(v.fileDestination, ["argument"], null), "!=", null),
+                                        { argument: v.fileDestination.argument },
+                                      ),
                                     ),
-                                  ),
-                                }),
-                              ),
-                            ],
-                            ["destinations", selOr(v.secret, ["destinations"], { file: {} })],
-                            [
-                              "environmentPath",
-                              ifElse(
-                                op(v.environmentVariable, "==", null),
-                                null,
-                                ifElse(
-                                  op(v.filePath, "!=", null),
-                                  v.filePath,
-                                  nix`${v.stateDirectory}/${v.secret.item}`,
+                                  }),
                                 ),
-                              ),
+                              ],
+                              ["destinations", selOr(v.secret, ["destinations"], { file: {} })],
+                              [
+                                "environmentPath",
+                                ifElse(
+                                  op(v.environmentVariable, "==", null),
+                                  null,
+                                  ifElse(
+                                    op(v.filePath, "!=", null),
+                                    v.filePath,
+                                    nix`${v.stateDirectory}/${v.secret.item}`,
+                                  ),
+                                ),
+                              ],
+                              ["environmentVariable", selOr(v.destinations, ["environmentVariable"], null)],
+                              ["fileDestination", selOr(v.destinations, ["file"], null)],
+                              [
+                                "filePath",
+                                ifElse(
+                                  op(v.fileDestination, "==", null),
+                                  null,
+                                  selOr(
+                                    v.fileDestination,
+                                    ["path"],
+                                    nix`${v.stateDirectory}/${v.secret.item}`,
+                                  ),
+                                ),
+                              ],
                             ],
-                            ["environmentVariable", selOr(v.destinations, ["environmentVariable"], null)],
-                            ["fileDestination", selOr(v.destinations, ["file"], null)],
-                            [
-                              "filePath",
-                              ifElse(
-                                op(v.fileDestination, "==", null),
-                                null,
-                                selOr(v.fileDestination, ["path"], nix`${v.stateDirectory}/${v.secret.item}`),
+                            assertThen(
+                              op(
+                                op(v.environmentVariable, "!=", null),
+                                "||",
+                                op(v.fileDestination, "!=", null),
                               ),
-                            ],
-                          ],
-                          assertThen(
-                            op(
-                              op(v.environmentVariable, "!=", null),
-                              "||",
-                              op(v.fileDestination, "!=", null),
+                              { item: v.secret.item, destinations: v.declaredDestinations },
                             ),
-                            { item: v.secret.item, destinations: v.declaredDestinations },
                           ),
                         ),
+                        v.runtimeSecrets,
                       ),
-                      v.runtimeSecrets,
-                    ),
-                  ],
-                  [
-                    "runtimeSecrets",
+                    ],
                     [
-                      {
-                        destinations: { environmentVariable: "CONTEXT7_API_KEY" },
-                        item: "secret--context7--api-key",
-                      },
-                      {
-                        destinations: { environmentVariable: "GITHUB_PERSONAL_ACCESS_TOKEN" },
-                        item: "secret--github--personal-access-token",
-                      },
+                      "runtimeSecrets",
+                      [
+                        {
+                          destinations: { environmentVariable: "CONTEXT7_API_KEY" },
+                          item: "secret--context7--api-key",
+                        },
+                        {
+                          destinations: { environmentVariable: "GITHUB_PERSONAL_ACCESS_TOKEN" },
+                          item: "secret--github--personal-access-token",
+                        },
+                      ],
                     ],
+                    ["stateDirectory", nix`${config.home.homeDirectory}/.local/state/bitwarden-secrets`],
                   ],
-                  ["stateDirectory", nix`${v.config.home.homeDirectory}/.local/state/bitwarden-secrets`],
-                ],
-                {
-                  home: {
-                    packages: [
-                      pkgs["bitwarden-desktop"],
-                      pkgs["bitwarden-cli"],
-                      sel(
-                        v.inputs,
-                        "self",
-                        "packages",
-                        nix`${v.pkgs.stdenv.hostPlatform.system}`,
-                        "bitwarden-secret-tools",
-                      ),
-                    ],
-                    sessionVariables: mkIf(v.pkgs.stdenv.hostPlatform.isLinux, {
-                      SSH_AUTH_SOCK: nix`${v.config.home.homeDirectory}/.bitwarden-ssh-agent.sock`,
-                    }),
-                  },
-                  xdg: {
-                    configFile: {
-                      "bw-secret/secrets.json": {
-                        text: toJSON({
-                          stateDirectory: inherited,
-                          schemaVersion: 1,
-                          secrets: v.declaredSecrets,
-                        }),
+                  {
+                    home: {
+                      packages: [
+                        pkgs["bitwarden-desktop"],
+                        pkgs["bitwarden-cli"],
+                        sel(
+                          v.inputs,
+                          "self",
+                          "packages",
+                          nix`${v.pkgs.stdenv.hostPlatform.system}`,
+                          "bitwarden-secret-tools",
+                        ),
+                      ],
+                      sessionVariables: mkIf(v.pkgs.stdenv.hostPlatform.isLinux, {
+                        SSH_AUTH_SOCK: nix`${config.home.homeDirectory}/.bitwarden-ssh-agent.sock`,
+                      }),
+                    },
+                    xdg: {
+                      configFile: {
+                        "bw-secret/secrets.json": {
+                          text: toJSON({
+                            stateDirectory: inherited,
+                            schemaVersion: 1,
+                            secrets: v.declaredSecrets,
+                          }),
+                        },
                       },
                     },
                   },
-                },
-              ),
+                ),
             ),
           },
         },

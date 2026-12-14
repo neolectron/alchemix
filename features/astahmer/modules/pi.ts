@@ -5,6 +5,7 @@ import {
   inherited,
   lam,
   letIn,
+  module,
   nix,
   path,
   pkgs,
@@ -23,83 +24,84 @@ export default lam(
       flake: {
         modules: {
           homeManager: {
-            pi: lam(
+            pi: module.homeManager(
               { formals: ["config", "lib", "pkgs"], ellipsis: true },
-              letIn(
-                [
-                  ["activationLib", call(v.import, path("../lib/activation.nix"), { pkgs: inherited })],
+              ({ config, pkgs }) =>
+                letIn(
                   [
-                    "copyExtensionCmds",
-                    call(
-                      v.lib.concatStringsSep,
-                      "\n",
+                    ["activationLib", call(v.import, path("../lib/activation.nix"), { pkgs: inherited })],
+                    [
+                      "copyExtensionCmds",
                       call(
-                        v.map,
-                        lam(
-                          "name",
-                          nix`${pkgs.coreutils}/bin/rm -rf "$ext_dir/${v.name}"
+                        v.lib.concatStringsSep,
+                        "\n",
+                        call(
+                          v.map,
+                          lam(
+                            "name",
+                            nix`${pkgs.coreutils}/bin/rm -rf "$ext_dir/${v.name}"
 ${pkgs.coreutils}/bin/install -m 644 "${source("assets/pi/extensions")}${nix`/${v.name}`}" "$ext_dir/${v.name}"
 `,
+                          ),
+                          v.extensionNames,
                         ),
-                        v.extensionNames,
                       ),
-                    ),
+                    ],
+                    [
+                      "extensionNames",
+                      call(v.builtins.attrNames, call(v.builtins.readDir, source("assets/pi/extensions"))),
+                    ],
+                    [
+                      "piPackages",
+                      call(v.pkgs.buildNpmPackage, {
+                        dontNpmBuild: true,
+                        installPhase: "mkdir -p $out\ncp -R node_modules $out/node_modules\n",
+                        npmDepsHash: "sha256-055Z5n3uKjHG2JTJuvsog335OfUdX4xgIorHt/ZeJXI=",
+                        npmFlags: ["--ignore-scripts", "--legacy-peer-deps"],
+                        pname: "pi-packages",
+                        src: source("assets/pi/npm"),
+                        version: "0.87.1",
+                      }),
+                    ],
+                    [
+                      "piSettings",
+                      {
+                        defaultModel: "ox-alpha-free",
+                        defaultProvider: "opencode-go",
+                        defaultThinkingLevel: "high",
+                        hideThinkingBlock: true,
+                        packages: [
+                          "npm:@ff-labs/pi-fff@0.11.0",
+                          "npm:@plannotator/pi-extension@0.27.20",
+                          "npm:pi-memory@0.4.2",
+                          "npm:pi-simplify@0.2.3",
+                          "npm:pi-smart-copy@0.1.0",
+                          "npm:pi-subagents@0.71.0",
+                          "npm:pi-goosedump@0.12.64",
+                        ],
+                        theme: "dark",
+                        tuiMode: "fullscreen",
+                      },
+                    ],
+                    ["piSettingsJson", toJSON(v.piSettings)],
+                    ["system", v.pkgs.stdenv.hostPlatform.system],
                   ],
-                  [
-                    "extensionNames",
-                    call(v.builtins.attrNames, call(v.builtins.readDir, source("assets/pi/extensions"))),
-                  ],
-                  [
-                    "piPackages",
-                    call(v.pkgs.buildNpmPackage, {
-                      dontNpmBuild: true,
-                      installPhase: "mkdir -p $out\ncp -R node_modules $out/node_modules\n",
-                      npmDepsHash: "sha256-055Z5n3uKjHG2JTJuvsog335OfUdX4xgIorHt/ZeJXI=",
-                      npmFlags: ["--ignore-scripts", "--legacy-peer-deps"],
-                      pname: "pi-packages",
-                      src: source("assets/pi/npm"),
-                      version: "0.87.1",
-                    }),
-                  ],
-                  [
-                    "piSettings",
-                    {
-                      defaultModel: "ox-alpha-free",
-                      defaultProvider: "opencode-go",
-                      defaultThinkingLevel: "high",
-                      hideThinkingBlock: true,
-                      packages: [
-                        "npm:@ff-labs/pi-fff@0.11.0",
-                        "npm:@plannotator/pi-extension@0.27.20",
-                        "npm:pi-memory@0.4.2",
-                        "npm:pi-simplify@0.2.3",
-                        "npm:pi-smart-copy@0.1.0",
-                        "npm:pi-subagents@0.71.0",
-                        "npm:pi-goosedump@0.12.64",
-                      ],
-                      theme: "dark",
-                      tuiMode: "fullscreen",
-                    },
-                  ],
-                  ["piSettingsJson", toJSON(v.piSettings)],
-                  ["system", v.pkgs.stdenv.hostPlatform.system],
-                ],
-                {
-                  home: {
-                    activation: {
-                      piExtensions: call(
-                        v.lib.hm.dag.entryAfter,
-                        ["writeBoundary"],
-                        nix`ext_dir="${v.config.home.homeDirectory}/.pi/agent/extensions"
+                  {
+                    home: {
+                      activation: {
+                        piExtensions: call(
+                          v.lib.hm.dag.entryAfter,
+                          ["writeBoundary"],
+                          nix`ext_dir="${config.home.homeDirectory}/.pi/agent/extensions"
 ${pkgs.coreutils}/bin/mkdir -p "$ext_dir"
 
 ${v.copyExtensionCmds}
 `,
-                      ),
-                      piSeed: call(
-                        v.lib.hm.dag.entryAfter,
-                        ["writeBoundary"],
-                        nix`        agent_dir="${v.config.home.homeDirectory}/.pi/agent"
+                        ),
+                        piSeed: call(
+                          v.lib.hm.dag.entryAfter,
+                          ["writeBoundary"],
+                          nix`        agent_dir="${config.home.homeDirectory}/.pi/agent"
         npm_dir="$agent_dir/npm"
         stamp_file="$npm_dir/.nix-stamp"
         wanted="${v.piPackages}/node_modules"
@@ -128,17 +130,17 @@ PI_SETTINGS_EOF
           echo "pi: seeded pinned packages and settings from $wanted" >&2
         fi
 `,
-                      ),
-                    },
-                    file: {
-                      ".pi/agent/extensions/subagent/config.json": {
-                        source: source("assets/pi/subagent-config.json"),
+                        ),
                       },
+                      file: {
+                        ".pi/agent/extensions/subagent/config.json": {
+                          source: source("assets/pi/subagent-config.json"),
+                        },
+                      },
+                      packages: [sel(v.inputs, "llm-agents", "packages", nix`${v.system}`, "pi")],
                     },
-                    packages: [sel(v.inputs, "llm-agents", "packages", nix`${v.system}`, "pi")],
                   },
-                },
-              ),
+                ),
             ),
           },
         },

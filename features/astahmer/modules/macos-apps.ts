@@ -6,6 +6,7 @@ import {
   inherited,
   lam,
   letIn,
+  module,
   nix,
   op,
   path,
@@ -21,89 +22,90 @@ export default lam(
       flake: {
         modules: {
           homeManager: {
-            macosApps: lam(
+            macosApps: module.homeManager(
               { formals: ["config", "lib", "pkgs"], ellipsis: true },
-              letIn(
-                [
-                  ["activationLib", call(v.import, path("../lib/activation.nix"), { pkgs: inherited })],
-                  ["allMacosAppSources", op(v.macosAppSources, "//", v.config.macosAppSources)],
+              ({ config, pkgs }) =>
+                letIn(
                   [
-                    "backgroundMusicModule",
-                    call(v.import, path("../macos/background-music.nix"), {
-                      lib: inherited,
-                      pkgs: inherited,
-                    }),
-                  ],
-                  ["beekeeperStudio", pkgs["beekeeper-studio"]],
-                  [
-                    "caffeineModule",
-                    call(v.import, path("../macos/caffeine.nix"), { lib: inherited, pkgs: inherited }),
-                  ],
-                  [
-                    "cameracontrollerModule",
-                    call(v.import, path("../macos/cameracontroller.nix"), {
-                      lib: inherited,
-                      pkgs: inherited,
-                    }),
-                  ],
-                  ["chatgpt", pkgs.chatgpt],
-                  [
-                    "claudeDesktop",
-                    sel(
-                      v.inputs,
-                      "self",
-                      "packages",
-                      nix`${v.pkgs.stdenv.hostPlatform.system}`,
-                      "claude-desktop",
-                    ),
-                  ],
-                  ["cleanMyKeyboardId", "6468120888"],
-                  [
-                    "cleanshotModule",
-                    call(v.import, path("../macos/cleanshot.nix"), { lib: inherited, pkgs: inherited }),
-                  ],
-                  [
-                    "cmdcmdModule",
-                    call(v.import, path("../macos/cmdcmd.nix"), { lib: inherited, pkgs: inherited }),
-                  ],
-                  [
-                    "crisp",
-                    sel(v.inputs, "self", "packages", nix`${v.pkgs.stdenv.hostPlatform.system}`, "crisp"),
-                  ],
-                  ["cursor", pkgs["code-cursor"]],
-                  [
-                    "cursorCli",
-                    call(
-                      v.pkgs.writeShellScriptBin,
-                      "cursor",
-                      nix`exec "${v.cursor}/bin/cursor" "$@"
+                    ["activationLib", call(v.import, path("../lib/activation.nix"), { pkgs: inherited })],
+                    ["allMacosAppSources", op(v.macosAppSources, "//", config.macosAppSources)],
+                    [
+                      "backgroundMusicModule",
+                      call(v.import, path("../macos/background-music.nix"), {
+                        lib: inherited,
+                        pkgs: inherited,
+                      }),
+                    ],
+                    ["beekeeperStudio", pkgs["beekeeper-studio"]],
+                    [
+                      "caffeineModule",
+                      call(v.import, path("../macos/caffeine.nix"), { lib: inherited, pkgs: inherited }),
+                    ],
+                    [
+                      "cameracontrollerModule",
+                      call(v.import, path("../macos/cameracontroller.nix"), {
+                        lib: inherited,
+                        pkgs: inherited,
+                      }),
+                    ],
+                    ["chatgpt", pkgs.chatgpt],
+                    [
+                      "claudeDesktop",
+                      sel(
+                        v.inputs,
+                        "self",
+                        "packages",
+                        nix`${v.pkgs.stdenv.hostPlatform.system}`,
+                        "claude-desktop",
+                      ),
+                    ],
+                    ["cleanMyKeyboardId", "6468120888"],
+                    [
+                      "cleanshotModule",
+                      call(v.import, path("../macos/cleanshot.nix"), { lib: inherited, pkgs: inherited }),
+                    ],
+                    [
+                      "cmdcmdModule",
+                      call(v.import, path("../macos/cmdcmd.nix"), { lib: inherited, pkgs: inherited }),
+                    ],
+                    [
+                      "crisp",
+                      sel(v.inputs, "self", "packages", nix`${v.pkgs.stdenv.hostPlatform.system}`, "crisp"),
+                    ],
+                    ["cursor", pkgs["code-cursor"]],
+                    [
+                      "cursorCli",
+                      call(
+                        v.pkgs.writeShellScriptBin,
+                        "cursor",
+                        nix`exec "${v.cursor}/bin/cursor" "$@"
 `,
-                    ),
-                  ],
-                  [
-                    "discordBin",
-                    sel(
-                      v.inputs,
-                      "self",
-                      "packages",
-                      nix`${v.pkgs.stdenv.hostPlatform.system}`,
-                      "discord-bin",
-                    ),
-                  ],
-                  ["ghosttyBin", pkgs["ghostty-bin"]],
-                  ["googleChrome", pkgs["google-chrome"]],
-                  [
-                    "homeManagerProfileWrapper",
-                    lam(
-                      "name",
+                      ),
+                    ],
+                    [
+                      "discordBin",
+                      sel(
+                        v.inputs,
+                        "self",
+                        "packages",
+                        nix`${v.pkgs.stdenv.hostPlatform.system}`,
+                        "discord-bin",
+                      ),
+                    ],
+                    ["ghosttyBin", pkgs["ghostty-bin"]],
+                    ["googleChrome", pkgs["google-chrome"]],
+                    [
+                      "homeManagerProfileWrapper",
                       lam(
-                        "binaryVariable",
-                        letIn(
-                          [["binaryReference", nix`$${v.binaryVariable}`]],
-                          call(
-                            v.pkgs.writeShellScript,
-                            nix`home-manager-${v.name}-profile-wrapper`,
-                            nix`binary="${v.binaryReference}"
+                        "name",
+                        lam(
+                          "binaryVariable",
+                          letIn(
+                            [["binaryReference", nix`$${v.binaryVariable}`]],
+                            call(
+                              v.pkgs.writeShellScript,
+                              nix`home-manager-${v.name}-profile-wrapper`,
+                              nix`binary="${v.binaryReference}"
 log_file="$HOME/.local/state/nixfiles/home-manager-nix-profile.log"
 ${pkgs.coreutils}/bin/mkdir -p "$HOME/.local/state/nixfiles" 2>/dev/null || true
 started="$SECONDS"
@@ -121,37 +123,37 @@ elapsed=$((SECONDS - started))
 printf 'finished %ss ${v.name} after %ss (status %s)\\n' "$SECONDS" "$elapsed" "$status" >> "$log_file" 2>/dev/null || true
 exit "$status"
 `,
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                  ],
-                  ["karabinerElements", pkgs["karabiner-elements"]],
-                  ["linear", pkgs.linear],
-                  [
-                    "macosAppInstallCommands",
-                    call(
-                      v.lib.concatStringsSep,
-                      "\n",
+                    ],
+                    ["karabinerElements", pkgs["karabiner-elements"]],
+                    ["linear", pkgs.linear],
+                    [
+                      "macosAppInstallCommands",
                       call(
-                        v.lib.mapAttrsToList,
-                        lam(
-                          "appName",
+                        v.lib.concatStringsSep,
+                        "\n",
+                        call(
+                          v.lib.mapAttrsToList,
                           lam(
-                            "sourcePath",
-                            nix`install_app ${call(v.lib.escapeShellArg, v.appName)} ${call(v.lib.escapeShellArg, v.sourcePath)}`,
+                            "appName",
+                            lam(
+                              "sourcePath",
+                              nix`install_app ${call(v.lib.escapeShellArg, v.appName)} ${call(v.lib.escapeShellArg, v.sourcePath)}`,
+                            ),
                           ),
+                          v.allMacosAppSources,
                         ),
-                        v.allMacosAppSources,
                       ),
-                    ),
-                  ],
-                  [
-                    "macosAppInstaller",
-                    call(
-                      v.pkgs.writeShellScript,
-                      "install-macos-apps",
-                      nix`set -eu
+                    ],
+                    [
+                      "macosAppInstaller",
+                      call(
+                        v.pkgs.writeShellScript,
+                        "install-macos-apps",
+                        nix`set -eu
 . ${v.activationLib}
 
 applicationsDirectory="$HOME/Applications"
@@ -265,85 +267,97 @@ install_app() {
 
 ${v.macosAppInstallCommands}
 `,
-                    ),
-                  ],
-                  [
-                    "macosAppSources",
-                    {
-                      "AltTab.app": nix`${pkgs["alt-tab-macos"]}/Applications/AltTab.app`,
-                      "Beekeeper Studio.app": nix`${v.beekeeperStudio}/Applications/Beekeeper Studio.app`,
-                      "Caffeine.app": nix`${pkgs.caffeine}/Applications/Caffeine.app`,
-                      "ChatGPT.app": nix`${v.chatgpt}/Applications/ChatGPT.app`,
-                      "Claude.app": nix`${v.claudeDesktop}/Applications/Claude.app`,
-                      "Crisp.app": nix`${v.crisp}/Applications/Crisp.app`,
-                      "Cursor.app": nix`${v.cursor}/Applications/Cursor.app`,
-                      "Discord.app": nix`${v.discordBin}/Applications/Discord.app`,
-                      "Ghostty.app": nix`${v.ghosttyBin}/Applications/Ghostty.app`,
-                      "Google Chrome.app": nix`${v.googleChrome}/Applications/Google Chrome.app`,
-                      "Karabiner-Elements.app": nix`${v.karabinerElements}/Applications/Karabiner-Elements.app`,
-                      "Karabiner-EventViewer.app": nix`${v.karabinerElements}/Applications/Karabiner-EventViewer.app`,
-                      "Linear.app": nix`${v.linear}/Applications/Linear.app`,
-                      "MonitorControl.app": nix`${v.monitorControl}/Applications/MonitorControl.app`,
-                      "OrbStack.app": nix`${pkgs.orbstack}/Applications/OrbStack.app`,
-                      "Raycast.app": nix`${pkgs.raycast}/Applications/Raycast.app`,
-                      "Recordly.app": nix`${v.recordly}/Applications/Recordly.app`,
-                      "SecretBar.app": nix`${v.secretbar}/Applications/SecretBar.app`,
-                      "Shottr.app": nix`${pkgs.shottr}/Applications/Shottr.app`,
-                      "Slack.app": nix`${pkgs.slack}/Applications/Slack.app`,
-                      "Spotify.app": nix`${pkgs.spotify}/Applications/Spotify.app`,
-                      "T3 Code (Nightly).app": nix`${v.t3codeBin}/Applications/T3 Code (Nightly).app`,
-                      "Thaw.app": nix`${v.thaw}/Applications/Thaw.app`,
-                      "Tidy Ports.app": nix`${v.tidyports}/Applications/Tidy Ports.app`,
-                      "Visual Studio Code.app": nix`${v.visualStudioCode}/Applications/Visual Studio Code.app`,
-                      "WhatsApp.app": nix`${v.whatsappBin}/Applications/WhatsApp.app`,
-                      "Zed.app": nix`${v.zed}/Applications/Zed.app`,
-                      "noTunes.app": nix`${v.notunes}/Applications/noTunes.app`,
-                      "tldraw offline.app": nix`${v.tldrawOffline}/Applications/tldraw offline.app`,
-                    },
-                  ],
-                  [
-                    "macosAppSourcesOption",
-                    {
-                      options: {
-                        macosAppSources: call(v.lib.mkOption, {
-                          default: {},
-                          description:
-                            "App bundles produced by other modules. Home Manager cannot link\na directory into $HOME, so a `.app` may not be a `home.file`\nsource; registering it here makes the installer rsync-copy the\nbundle into ~/Applications instead.\n",
-                          type: call(v.lib.types.attrsOf, v.lib.types.str),
-                        }),
+                      ),
+                    ],
+                    [
+                      "macosAppSources",
+                      {
+                        "AltTab.app": nix`${pkgs["alt-tab-macos"]}/Applications/AltTab.app`,
+                        "Beekeeper Studio.app": nix`${v.beekeeperStudio}/Applications/Beekeeper Studio.app`,
+                        "Caffeine.app": nix`${pkgs.caffeine}/Applications/Caffeine.app`,
+                        "ChatGPT.app": nix`${v.chatgpt}/Applications/ChatGPT.app`,
+                        "Claude.app": nix`${v.claudeDesktop}/Applications/Claude.app`,
+                        "Crisp.app": nix`${v.crisp}/Applications/Crisp.app`,
+                        "Cursor.app": nix`${v.cursor}/Applications/Cursor.app`,
+                        "Discord.app": nix`${v.discordBin}/Applications/Discord.app`,
+                        "Ghostty.app": nix`${v.ghosttyBin}/Applications/Ghostty.app`,
+                        "Google Chrome.app": nix`${v.googleChrome}/Applications/Google Chrome.app`,
+                        "Karabiner-Elements.app": nix`${v.karabinerElements}/Applications/Karabiner-Elements.app`,
+                        "Karabiner-EventViewer.app": nix`${v.karabinerElements}/Applications/Karabiner-EventViewer.app`,
+                        "Linear.app": nix`${v.linear}/Applications/Linear.app`,
+                        "MonitorControl.app": nix`${v.monitorControl}/Applications/MonitorControl.app`,
+                        "OrbStack.app": nix`${pkgs.orbstack}/Applications/OrbStack.app`,
+                        "Raycast.app": nix`${pkgs.raycast}/Applications/Raycast.app`,
+                        "Recordly.app": nix`${v.recordly}/Applications/Recordly.app`,
+                        "SecretBar.app": nix`${v.secretbar}/Applications/SecretBar.app`,
+                        "Shottr.app": nix`${pkgs.shottr}/Applications/Shottr.app`,
+                        "Slack.app": nix`${pkgs.slack}/Applications/Slack.app`,
+                        "Spotify.app": nix`${pkgs.spotify}/Applications/Spotify.app`,
+                        "T3 Code (Nightly).app": nix`${v.t3codeBin}/Applications/T3 Code (Nightly).app`,
+                        "Thaw.app": nix`${v.thaw}/Applications/Thaw.app`,
+                        "Tidy Ports.app": nix`${v.tidyports}/Applications/Tidy Ports.app`,
+                        "Visual Studio Code.app": nix`${v.visualStudioCode}/Applications/Visual Studio Code.app`,
+                        "WhatsApp.app": nix`${v.whatsappBin}/Applications/WhatsApp.app`,
+                        "Zed.app": nix`${v.zed}/Applications/Zed.app`,
+                        "noTunes.app": nix`${v.notunes}/Applications/noTunes.app`,
+                        "tldraw offline.app": nix`${v.tldrawOffline}/Applications/tldraw offline.app`,
                       },
-                    },
-                  ],
-                  ["mas", getExe(pkgs.mas)],
-                  ["monitorControl", pkgs.monitorcontrol],
-                  [
-                    "notunes",
-                    sel(v.inputs, "self", "packages", nix`${v.pkgs.stdenv.hostPlatform.system}`, "notunes"),
-                  ],
-                  [
-                    "orbCli",
-                    call(
-                      v.pkgs.writeShellScriptBin,
-                      "orb",
-                      nix`exec "${pkgs.orbstack}/bin/orb" "$@"
+                    ],
+                    [
+                      "macosAppSourcesOption",
+                      {
+                        options: {
+                          macosAppSources: call(v.lib.mkOption, {
+                            default: {},
+                            description:
+                              "App bundles produced by other modules. Home Manager cannot link\na directory into $HOME, so a `.app` may not be a `home.file`\nsource; registering it here makes the installer rsync-copy the\nbundle into ~/Applications instead.\n",
+                            type: call(v.lib.types.attrsOf, v.lib.types.str),
+                          }),
+                        },
+                      },
+                    ],
+                    ["mas", getExe(pkgs.mas)],
+                    ["monitorControl", pkgs.monitorcontrol],
+                    [
+                      "notunes",
+                      sel(v.inputs, "self", "packages", nix`${v.pkgs.stdenv.hostPlatform.system}`, "notunes"),
+                    ],
+                    [
+                      "orbCli",
+                      call(
+                        v.pkgs.writeShellScriptBin,
+                        "orb",
+                        nix`exec "${pkgs.orbstack}/bin/orb" "$@"
 `,
-                    ),
-                  ],
-                  [
-                    "recordly",
-                    sel(v.inputs, "self", "packages", nix`${v.pkgs.stdenv.hostPlatform.system}`, "recordly"),
-                  ],
-                  [
-                    "secretbar",
-                    sel(v.inputs, "self", "packages", nix`${v.pkgs.stdenv.hostPlatform.system}`, "secretbar"),
-                  ],
-                  ["secretbarAutostart", false],
-                  [
-                    "secretbarLauncher",
-                    call(
-                      v.pkgs.writeShellScript,
-                      "secretbar-launcher",
-                      nix`# Stop the previous build before opening the new one. \`open\` starts a
+                      ),
+                    ],
+                    [
+                      "recordly",
+                      sel(
+                        v.inputs,
+                        "self",
+                        "packages",
+                        nix`${v.pkgs.stdenv.hostPlatform.system}`,
+                        "recordly",
+                      ),
+                    ],
+                    [
+                      "secretbar",
+                      sel(
+                        v.inputs,
+                        "self",
+                        "packages",
+                        nix`${v.pkgs.stdenv.hostPlatform.system}`,
+                        "secretbar",
+                      ),
+                    ],
+                    ["secretbarAutostart", false],
+                    [
+                      "secretbarLauncher",
+                      call(
+                        v.pkgs.writeShellScript,
+                        "secretbar-launcher",
+                        nix`# Stop the previous build before opening the new one. \`open\` starts a
 # second process when the old one is still exiting, which is how two
 # SecretBars and two popovers appeared; wait for the pid to disappear
 # instead of sleeping a fixed second.
@@ -358,77 +372,83 @@ done
 exec ${pkgs.coreutils}/bin/timeout --kill-after=5s 15s \\
   /usr/bin/open --env SECRETBAR_AUTOSTART=1 "$HOME/Applications/SecretBar.app"
 `,
-                    ),
-                  ],
-                  ["shiftshift", sel(v.inputs, "self", "packages", nix`${v.system}`, "shiftshift")],
-                  ["system", v.pkgs.stdenv.hostPlatform.system],
-                  [
-                    "t3codeBin",
-                    sel(
-                      v.inputs,
-                      "self",
-                      "packages",
-                      nix`${v.pkgs.stdenv.hostPlatform.system}`,
-                      "t3code-bin",
-                    ),
-                  ],
-                  ["thaw", pkgs.thaw],
-                  [
-                    "tidyports",
-                    sel(v.inputs, "self", "packages", nix`${v.pkgs.stdenv.hostPlatform.system}`, "tidyports"),
-                  ],
-                  [
-                    "tldrawOffline",
-                    sel(
-                      v.inputs,
-                      "self",
-                      "packages",
-                      nix`${v.pkgs.stdenv.hostPlatform.system}`,
-                      "tldraw-offline",
-                    ),
-                  ],
-                  ["visualStudioCode", pkgs.vscode],
-                  [
-                    "whatsappBin",
-                    sel(
-                      v.inputs,
-                      "self",
-                      "packages",
-                      nix`${v.pkgs.stdenv.hostPlatform.system}`,
-                      "whatsapp-bin",
-                    ),
-                  ],
-                  [
-                    "zed",
-                    sel(v.inputs, "self", "packages", nix`${v.pkgs.stdenv.hostPlatform.system}`, "zed"),
-                  ],
-                  [
-                    "zedCli",
-                    call(
-                      v.pkgs.writeShellScriptBin,
+                      ),
+                    ],
+                    ["shiftshift", sel(v.inputs, "self", "packages", nix`${v.system}`, "shiftshift")],
+                    ["system", v.pkgs.stdenv.hostPlatform.system],
+                    [
+                      "t3codeBin",
+                      sel(
+                        v.inputs,
+                        "self",
+                        "packages",
+                        nix`${v.pkgs.stdenv.hostPlatform.system}`,
+                        "t3code-bin",
+                      ),
+                    ],
+                    ["thaw", pkgs.thaw],
+                    [
+                      "tidyports",
+                      sel(
+                        v.inputs,
+                        "self",
+                        "packages",
+                        nix`${v.pkgs.stdenv.hostPlatform.system}`,
+                        "tidyports",
+                      ),
+                    ],
+                    [
+                      "tldrawOffline",
+                      sel(
+                        v.inputs,
+                        "self",
+                        "packages",
+                        nix`${v.pkgs.stdenv.hostPlatform.system}`,
+                        "tldraw-offline",
+                      ),
+                    ],
+                    ["visualStudioCode", pkgs.vscode],
+                    [
+                      "whatsappBin",
+                      sel(
+                        v.inputs,
+                        "self",
+                        "packages",
+                        nix`${v.pkgs.stdenv.hostPlatform.system}`,
+                        "whatsapp-bin",
+                      ),
+                    ],
+                    [
                       "zed",
-                      nix`exec "${v.zed}/bin/zed" "$@"
+                      sel(v.inputs, "self", "packages", nix`${v.pkgs.stdenv.hostPlatform.system}`, "zed"),
+                    ],
+                    [
+                      "zedCli",
+                      call(
+                        v.pkgs.writeShellScriptBin,
+                        "zed",
+                        nix`exec "${v.zed}/bin/zed" "$@"
 `,
-                    ),
-                  ],
-                  [
-                    "zeditorCli",
-                    call(
-                      v.pkgs.writeShellScriptBin,
-                      "zeditor",
-                      nix`exec "${v.zed}/bin/zeditor" "$@"
+                      ),
+                    ],
+                    [
+                      "zeditorCli",
+                      call(
+                        v.pkgs.writeShellScriptBin,
+                        "zeditor",
+                        nix`exec "${v.zed}/bin/zeditor" "$@"
 `,
-                    ),
+                      ),
+                    ],
                   ],
-                ],
-                {
-                  home: {
-                    activation: {
-                      boundHomeManagerLaunchctl: op(
-                        call(
-                          v.lib.hm.dag.entryAfter,
-                          ["linkGeneration"],
-                          nix`run() {
+                  {
+                    home: {
+                      activation: {
+                        boundHomeManagerLaunchctl: op(
+                          call(
+                            v.lib.hm.dag.entryAfter,
+                            ["linkGeneration"],
+                            nix`run() {
   local output_mode=""
   if [[ "\${1:-}" == "--quiet" ]]; then
     output_mode="quiet"
@@ -491,23 +511,23 @@ exec ${pkgs.coreutils}/bin/timeout --kill-after=5s 15s \\
   return "$status"
 }
 `,
+                          ),
+                          "//",
+                          { before: ["setupLaunchAgents"] },
                         ),
-                        "//",
-                        { before: ["setupLaunchAgents"] },
-                      ),
-                      boundHomeManagerNixProfile: op(
-                        call(
+                        boundHomeManagerNixProfile: op(
+                          call(
+                            v.lib.hm.dag.entryAfter,
+                            ["linkGeneration", "removeStandaloneMise"],
+                            'nix_binary="$(type -P nix || true)"\nif [ -z "$nix_binary" ]; then\n  echo "failed: cannot find nix before Home Manager profile activation" >&2\n  exit 1\nfi\nexport NIXFILES_HM_NIX_BIN="$nix_binary"\nexport NIXFILES_HM_NIX_ENV_BIN="$(type -P nix-env || true)"\nexport PATH="$HOME/.local/lib/nixfiles/home-manager-profile-bin:$PATH"\n',
+                          ),
+                          "//",
+                          { before: ["installPackages"] },
+                        ),
+                        cleanMyKeyboard: call(
                           v.lib.hm.dag.entryAfter,
-                          ["linkGeneration", "removeStandaloneMise"],
-                          'nix_binary="$(type -P nix || true)"\nif [ -z "$nix_binary" ]; then\n  echo "failed: cannot find nix before Home Manager profile activation" >&2\n  exit 1\nfi\nexport NIXFILES_HM_NIX_BIN="$nix_binary"\nexport NIXFILES_HM_NIX_ENV_BIN="$(type -P nix-env || true)"\nexport PATH="$HOME/.local/lib/nixfiles/home-manager-profile-bin:$PATH"\n',
-                        ),
-                        "//",
-                        { before: ["installPackages"] },
-                      ),
-                      cleanMyKeyboard: call(
-                        v.lib.hm.dag.entryAfter,
-                        ["writeBoundary"],
-                        nix`if installedApps="$(
+                          ["writeBoundary"],
+                          nix`if installedApps="$(
   ${pkgs.coreutils}/bin/timeout --kill-after=2s 10s "${v.mas}" list 2>/dev/null
 )"; then
   case "$installedApps" in
@@ -524,83 +544,83 @@ else
   echo "warning: could not inspect the Mac App Store; skipping CleanMyKeyboard" >&2
 fi
 `,
-                      ),
-                      clearSecretbarSettingsWindowFrame: call(
-                        v.lib.hm.dag.entryAfter,
-                        ["writeBoundary"],
-                        '$DRY_RUN_CMD /usr/bin/defaults delete dev.astahmer.secretbar "NSWindow Frame com_apple_SwiftUI_Settings_window" 2>/dev/null || true\n',
-                      ),
-                      disableSpotlightHotkeys: call(
-                        v.lib.hm.dag.entryAfter,
-                        ["writeBoundary"],
-                        'hotkeysPlist="$HOME/Library/Preferences/com.apple.symbolichotkeys.plist"\nhotkeysChanged=0\nif [ -f "$hotkeysPlist" ]; then\n  for hotkey in 64 65; do\n    enabled="$(/usr/libexec/PlistBuddy -c "Print :AppleSymbolicHotKeys:$hotkey:enabled" "$hotkeysPlist" 2>/dev/null || true)"\n    if [ "$enabled" != "false" ]; then\n      $DRY_RUN_CMD /usr/libexec/PlistBuddy -c "Set :AppleSymbolicHotKeys:$hotkey:enabled false" "$hotkeysPlist"\n      hotkeysChanged=1\n    fi\n  done\nfi\nif [ "$hotkeysChanged" -eq 1 ]; then\n  $DRY_RUN_CMD killall cfprefsd 2>/dev/null || true\n  $DRY_RUN_CMD killall SystemUIServer 2>/dev/null || true\nfi\n',
-                      ),
-                      installMacosApps: call(
-                        v.lib.hm.dag.entryAfter,
-                        ["linkGeneration"],
-                        nix`. ${v.activationLib}
+                        ),
+                        clearSecretbarSettingsWindowFrame: call(
+                          v.lib.hm.dag.entryAfter,
+                          ["writeBoundary"],
+                          '$DRY_RUN_CMD /usr/bin/defaults delete dev.astahmer.secretbar "NSWindow Frame com_apple_SwiftUI_Settings_window" 2>/dev/null || true\n',
+                        ),
+                        disableSpotlightHotkeys: call(
+                          v.lib.hm.dag.entryAfter,
+                          ["writeBoundary"],
+                          'hotkeysPlist="$HOME/Library/Preferences/com.apple.symbolichotkeys.plist"\nhotkeysChanged=0\nif [ -f "$hotkeysPlist" ]; then\n  for hotkey in 64 65; do\n    enabled="$(/usr/libexec/PlistBuddy -c "Print :AppleSymbolicHotKeys:$hotkey:enabled" "$hotkeysPlist" 2>/dev/null || true)"\n    if [ "$enabled" != "false" ]; then\n      $DRY_RUN_CMD /usr/libexec/PlistBuddy -c "Set :AppleSymbolicHotKeys:$hotkey:enabled false" "$hotkeysPlist"\n      hotkeysChanged=1\n    fi\n  done\nfi\nif [ "$hotkeysChanged" -eq 1 ]; then\n  $DRY_RUN_CMD killall cfprefsd 2>/dev/null || true\n  $DRY_RUN_CMD killall SystemUIServer 2>/dev/null || true\nfi\n',
+                        ),
+                        installMacosApps: call(
+                          v.lib.hm.dag.entryAfter,
+                          ["linkGeneration"],
+                          nix`. ${v.activationLib}
 nixfiles_step installMacosApps activation 300s $DRY_RUN_CMD ${v.macosAppInstaller}
 `,
-                      ),
-                      restartSecretbar: call(
-                        v.lib.hm.dag.entryAfter,
-                        ["installMacosApps"],
-                        ifElse(
-                          v.secretbarAutostart,
-                          nix`${v.secretbarLauncher}
-`,
-                          "$DRY_RUN_CMD /usr/bin/pkill -TERM -f '/SecretBar\\.app/Contents/MacOS/secretbar' 2>/dev/null || true\n",
                         ),
-                      ),
-                    },
-                    file: {
-                      ".local/lib/nixfiles/home-manager-profile-bin/nix": {
-                        source: call(v.homeManagerProfileWrapper, "nix", "NIXFILES_HM_NIX_BIN"),
+                        restartSecretbar: call(
+                          v.lib.hm.dag.entryAfter,
+                          ["installMacosApps"],
+                          ifElse(
+                            v.secretbarAutostart,
+                            nix`${v.secretbarLauncher}
+`,
+                            "$DRY_RUN_CMD /usr/bin/pkill -TERM -f '/SecretBar\\.app/Contents/MacOS/secretbar' 2>/dev/null || true\n",
+                          ),
+                        ),
                       },
-                      ".local/lib/nixfiles/home-manager-profile-bin/nix-env": {
-                        source: call(v.homeManagerProfileWrapper, "nix-env", "NIXFILES_HM_NIX_ENV_BIN"),
-                      },
-                    },
-                    packages: [v.cursorCli, v.orbCli, v.zedCli, v.zeditorCli],
-                  },
-                  imports: [
-                    v.macosAppSourcesOption,
-                    v.backgroundMusicModule,
-                    v.cameracontrollerModule,
-                    v.cmdcmdModule,
-                    v.cleanshotModule,
-                    v.caffeineModule,
-                  ],
-                  launchd: {
-                    agents: {
-                      notunes: {
-                        config: {
-                          ProgramArguments: [
-                            "/usr/bin/open",
-                            nix`${v.config.home.homeDirectory}/Applications/noTunes.app`,
-                          ],
-                          RunAtLoad: true,
+                      file: {
+                        ".local/lib/nixfiles/home-manager-profile-bin/nix": {
+                          source: call(v.homeManagerProfileWrapper, "nix", "NIXFILES_HM_NIX_BIN"),
                         },
-                        enable: true,
-                      },
-                      secretbar: {
-                        config: { ProgramArguments: [nix`${v.secretbarLauncher}`], RunAtLoad: true },
-                        enable: v.secretbarAutostart,
-                      },
-                      tidyports: {
-                        config: {
-                          ProgramArguments: [
-                            "/usr/bin/open",
-                            nix`${v.config.home.homeDirectory}/Applications/Tidy Ports.app`,
-                          ],
-                          RunAtLoad: true,
+                        ".local/lib/nixfiles/home-manager-profile-bin/nix-env": {
+                          source: call(v.homeManagerProfileWrapper, "nix-env", "NIXFILES_HM_NIX_ENV_BIN"),
                         },
-                        enable: true,
+                      },
+                      packages: [v.cursorCli, v.orbCli, v.zedCli, v.zeditorCli],
+                    },
+                    imports: [
+                      v.macosAppSourcesOption,
+                      v.backgroundMusicModule,
+                      v.cameracontrollerModule,
+                      v.cmdcmdModule,
+                      v.cleanshotModule,
+                      v.caffeineModule,
+                    ],
+                    launchd: {
+                      agents: {
+                        notunes: {
+                          config: {
+                            ProgramArguments: [
+                              "/usr/bin/open",
+                              nix`${config.home.homeDirectory}/Applications/noTunes.app`,
+                            ],
+                            RunAtLoad: true,
+                          },
+                          enable: true,
+                        },
+                        secretbar: {
+                          config: { ProgramArguments: [nix`${v.secretbarLauncher}`], RunAtLoad: true },
+                          enable: v.secretbarAutostart,
+                        },
+                        tidyports: {
+                          config: {
+                            ProgramArguments: [
+                              "/usr/bin/open",
+                              nix`${config.home.homeDirectory}/Applications/Tidy Ports.app`,
+                            ],
+                            RunAtLoad: true,
+                          },
+                          enable: true,
+                        },
                       },
                     },
                   },
-                },
-              ),
+                ),
             ),
           },
         },

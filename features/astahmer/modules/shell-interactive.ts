@@ -8,6 +8,7 @@ import {
   mkAfter,
   mkBefore,
   mkMerge,
+  module,
   nix,
   op,
   pkgs,
@@ -22,35 +23,36 @@ export default lam(
       flake: {
         modules: {
           homeManager: {
-            shellInteractive: lam(
+            shellInteractive: module.homeManager(
               { formals: ["config", "lib", "pkgs"], ellipsis: true },
-              letIn(
-                [
+              ({ config, pkgs }) =>
+                letIn(
                   [
-                    "approveFunction",
-                    'approve() {\n  if [[ $# -lt 1 ]]; then\n    echo "Usage: approve <pull-request> [gh pr review flags]" >&2\n    return 2\n  fi\n\n  local token\n  token="$(command secret get global/gh-vincent-approve-najar)" || return 1\n  if [[ -z "$token" ]]; then\n    echo "approve: secret returned an empty token" >&2\n    return 1\n  fi\n\n  GITHUB_TOKEN="$token" command gh pr review --approve "$@"\n}\n',
-                  ],
-                  [
-                    "direnvHookBash",
-                    call(
-                      v.pkgs.runCommand,
-                      "direnv-hook-bash",
-                      { nativeBuildInputs: [pkgs.direnv] },
-                      'direnv hook bash > "$out"\n',
-                    ),
-                  ],
-                  [
-                    "direnvHookZsh",
-                    call(
-                      v.pkgs.runCommand,
-                      "direnv-hook-zsh",
-                      { nativeBuildInputs: [pkgs.direnv] },
-                      'direnv hook zsh > "$out"\n',
-                    ),
-                  ],
-                  [
-                    "initagentFunction",
-                    nix`initagent() {
+                    [
+                      "approveFunction",
+                      'approve() {\n  if [[ $# -lt 1 ]]; then\n    echo "Usage: approve <pull-request> [gh pr review flags]" >&2\n    return 2\n  fi\n\n  local token\n  token="$(command secret get global/gh-vincent-approve-najar)" || return 1\n  if [[ -z "$token" ]]; then\n    echo "approve: secret returned an empty token" >&2\n    return 1\n  fi\n\n  GITHUB_TOKEN="$token" command gh pr review --approve "$@"\n}\n',
+                    ],
+                    [
+                      "direnvHookBash",
+                      call(
+                        v.pkgs.runCommand,
+                        "direnv-hook-bash",
+                        { nativeBuildInputs: [pkgs.direnv] },
+                        'direnv hook bash > "$out"\n',
+                      ),
+                    ],
+                    [
+                      "direnvHookZsh",
+                      call(
+                        v.pkgs.runCommand,
+                        "direnv-hook-zsh",
+                        { nativeBuildInputs: [pkgs.direnv] },
+                        'direnv hook zsh > "$out"\n',
+                      ),
+                    ],
+                    [
+                      "initagentFunction",
+                      nix`initagent() {
   local src_dir="\${HOME}/.agents"
   local codex_home="\${CODEX_HOME:-$HOME/.codex}"
   local source_file="$codex_home/AGENTS.md"
@@ -70,80 +72,80 @@ export default lam(
   echo "Shared skills remain available at $src_dir/skills"
 }
 `,
-                  ],
-                  [
-                    "jjCleanFunction",
-                    'jjc() {\n  local dry_run=""\n  if [[ "$1" == "-n" || "$1" == "--dry-run" ]]; then\n    dry_run=1\n    shift\n  fi\n  if [[ $# -gt 1 ]]; then\n    echo "Usage: jjc [-n|--dry-run] [REV]" >&2\n    echo "  jjc         abandon empty commits below @ (ancestors of @)" >&2\n    echo "  jjc REV     abandon empty commits above REV (strict descendants, every depth)" >&2\n    return 1\n  fi\n\n  local range\n  if [[ -n "$1" ]]; then\n    range="$1:: ~ $1"\n  else\n    range="::@"\n  fi\n\n  # live working copies keep their revision and description; bookmark targets stay,\n  # since plain abandon deletes bookmarks and --retain-bookmarks conflicts on merges\n  local revset="($range) & empty() & ~working_copies() & ~bookmarks() & mutable()"\n\n  local found\n  if ! found="$(jj log -r "$revset" --no-graph -T \'change_id.shortest(8) ++ "\\n"\' 2>&1)"; then\n    echo "jjc: $found" >&2\n    return 1\n  fi\n  if [[ -z "$found" ]]; then\n    echo "jjc: no empty commits to clean"\n    return 0\n  fi\n  if [[ -n "$dry_run" ]]; then\n    printf \'%s\\n\' "$found"\n    return 0\n  fi\n  jj abandon -r "$revset"\n}\n',
-                  ],
-                  [
-                    "jjCompletionBash",
-                    call(
-                      v.pkgs.runCommand,
-                      "jj-completion-bash",
-                      {},
-                      nix`${getExe(v.jjPackage)} util completion bash > "$out"
+                    ],
+                    [
+                      "jjCleanFunction",
+                      'jjc() {\n  local dry_run=""\n  if [[ "$1" == "-n" || "$1" == "--dry-run" ]]; then\n    dry_run=1\n    shift\n  fi\n  if [[ $# -gt 1 ]]; then\n    echo "Usage: jjc [-n|--dry-run] [REV]" >&2\n    echo "  jjc         abandon empty commits below @ (ancestors of @)" >&2\n    echo "  jjc REV     abandon empty commits above REV (strict descendants, every depth)" >&2\n    return 1\n  fi\n\n  local range\n  if [[ -n "$1" ]]; then\n    range="$1:: ~ $1"\n  else\n    range="::@"\n  fi\n\n  # live working copies keep their revision and description; bookmark targets stay,\n  # since plain abandon deletes bookmarks and --retain-bookmarks conflicts on merges\n  local revset="($range) & empty() & ~working_copies() & ~bookmarks() & mutable()"\n\n  local found\n  if ! found="$(jj log -r "$revset" --no-graph -T \'change_id.shortest(8) ++ "\\n"\' 2>&1)"; then\n    echo "jjc: $found" >&2\n    return 1\n  fi\n  if [[ -z "$found" ]]; then\n    echo "jjc: no empty commits to clean"\n    return 0\n  fi\n  if [[ -n "$dry_run" ]]; then\n    printf \'%s\\n\' "$found"\n    return 0\n  fi\n  jj abandon -r "$revset"\n}\n',
+                    ],
+                    [
+                      "jjCompletionBash",
+                      call(
+                        v.pkgs.runCommand,
+                        "jj-completion-bash",
+                        {},
+                        nix`${getExe(v.jjPackage)} util completion bash > "$out"
 `,
-                    ),
-                  ],
-                  [
-                    "jjCompletionZsh",
-                    call(
-                      v.pkgs.runCommand,
-                      "jj-completion-zsh",
-                      { nativeBuildInputs: [pkgs.zsh] },
-                      nix`mkdir -p "$out/share/zsh/site-functions"
+                      ),
+                    ],
+                    [
+                      "jjCompletionZsh",
+                      call(
+                        v.pkgs.runCommand,
+                        "jj-completion-zsh",
+                        { nativeBuildInputs: [pkgs.zsh] },
+                        nix`mkdir -p "$out/share/zsh/site-functions"
 ${getExe(v.jjPackage)} util completion zsh > "$out/share/zsh/site-functions/_jj"
 zsh -fc 'zcompile "$1"' zcompile "$out/share/zsh/site-functions/_jj"
 `,
-                    ),
-                  ],
-                  [
-                    "jjEvolveFunction",
-                    'jje() {\n  local base="$1"\n  if [[ -z "$base" ]]; then\n    echo "Usage: jje <base>" >&2\n    return 1\n  fi\n  jj duplicate "$base"::@ && jj squash -f "$base"::@ -u\n}\n',
-                  ],
-                  [
-                    "jjPackage",
-                    ifElse(
-                      op(v.config.programs.jujutsu.package, "!=", null),
-                      v.config.programs.jujutsu.package,
-                      pkgs.jujutsu,
-                    ),
-                  ],
-                  [
-                    "jjsearchFunction",
-                    '        jjsearch() {\n          local mode="fixed"\n          local search_mode="present"\n          local from="main@origin"\n          local to="@"\n          local pattern\n\n          while [[ $# -gt 0 ]]; do\n            case "$1" in\n              -r|--regex)\n                mode="regex"\n                shift\n                ;;\n              --history)\n                search_mode="history"\n                shift\n                ;;\n              -f|--from)\n                if [[ $# -lt 2 ]]; then\n                  echo "jjsearch: missing value for $1" >&2\n                  return 2\n                fi\n\n                from="$2"\n                shift 2\n                ;;\n              -t|--to)\n                if [[ $# -lt 2 ]]; then\n                  echo "jjsearch: missing value for $1" >&2\n                  return 2\n                fi\n\n                to="$2"\n                shift 2\n                ;;\n              -h|--help)\n                cat <<\'EOF\'\nUsage: jjsearch [--history] [--regex] [--from REVSET] [--to REVSET] PATTERN\n\nDefaults: --from main@origin --to @\nDefault search mode: only lines still present in --to\nUse --history to search each commit in the range\nEOF\n                return 0\n                ;;\n              --)\n                shift\n                break\n                ;;\n              -*)\n                echo "jjsearch: unknown option: $1" >&2\n                return 2\n                ;;\n              *)\n                break\n                ;;\n            esac\n          done\n\n          pattern="$*"\n\n          if [[ -z "$pattern" ]]; then\n            echo "jjsearch: missing search pattern" >&2\n            return 2\n          fi\n\n          if [[ "$search_mode" == "history" ]]; then\n            jj log -G -r "changes($from, $to)" -p --git | awk -v pattern="$pattern" -v mode="$mode" -v search_mode="$search_mode" \'\n            function matches(line) {\n              if (mode == "regex") {\n                return line ~ pattern\n              }\n\n              return index(line, pattern)\n            }\n\n            function column(line) {\n              if (mode == "regex") {\n                match(line, pattern)\n                return RSTART\n              }\n\n              return index(line, pattern)\n            }\n\n            function hunk_start(header,   range, parts) {\n              if (match(header, /\\+[0-9]+(,[0-9]+)?/)) {\n                range = substr(header, RSTART + 1, RLENGTH - 1)\n                split(range, parts, ",")\n\n                return parts[1]\n              }\n\n              return 0\n            }\n\n            function emit_location(col) {\n              if (search_mode == "history") {\n                printf "%s %s:%d:%d\\n", rev, file, new_line, col\n                return\n              }\n\n              printf "%s:%d:%d\\n", file, new_line, col\n            }\n\n            search_mode == "history" && NF >= 5 && $3 ~ /^[0-9]{4}-[0-9]{2}-[0-9]{2}/ {\n              rev = $1\n              file = ""\n              in_hunk = 0\n              next\n            }\n\n            $1 == "diff" && $2 == "--git" {\n              file = $4\n              sub(/^b\\//, "", file)\n              in_hunk = 0\n              next\n            }\n\n            /^@@ / {\n              new_line = hunk_start($0)\n              in_hunk = 1\n              next\n            }\n\n            in_hunk && substr($0, 1, 1) == "-" {\n              next\n            }\n\n            in_hunk && substr($0, 1, 1) == " " {\n              new_line++\n              next\n            }\n\n            in_hunk && substr($0, 1, 1) == "+" {\n              line = substr($0, 2)\n\n              if (matches(line)) {\n                col = column(line)\n\n                if (col < 1) {\n                  col = 1\n                }\n\n                emit_location(col)\n                print "+" line\n              }\n\n              new_line++\n            }\n          \'\n          else\n            jj diff --from "$from" --to "$to" --git | awk -v pattern="$pattern" -v mode="$mode" -v search_mode="$search_mode" \'\n            function matches(line) {\n              if (mode == "regex") {\n                return line ~ pattern\n              }\n\n              return index(line, pattern)\n            }\n\n            function column(line) {\n              if (mode == "regex") {\n                match(line, pattern)\n                return RSTART\n              }\n\n              return index(line, pattern)\n            }\n\n            function hunk_start(header,   range, parts) {\n              if (match(header, /\\+[0-9]+(,[0-9]+)?/)) {\n                range = substr(header, RSTART + 1, RLENGTH - 1)\n                split(range, parts, ",")\n\n                return parts[1]\n              }\n\n              return 0\n            }\n\n            function emit_location(col) {\n              printf "%s:%d:%d\\n", file, new_line, col\n            }\n\n            $1 == "diff" && $2 == "--git" {\n              file = $4\n              sub(/^b\\//, "", file)\n              in_hunk = 0\n              next\n            }\n\n            /^@@ / {\n              new_line = hunk_start($0)\n              in_hunk = 1\n              next\n            }\n\n            in_hunk && substr($0, 1, 1) == "-" {\n              next\n            }\n\n            in_hunk && substr($0, 1, 1) == " " {\n              new_line++\n              next\n            }\n\n            in_hunk && substr($0, 1, 1) == "+" {\n              line = substr($0, 2)\n\n              if (matches(line)) {\n                col = column(line)\n\n                if (col < 1) {\n                  col = 1\n                }\n\n                emit_location(col)\n                print "+" line\n              }\n\n              new_line++\n            }\n          \'\n          fi\n        }\n',
-                  ],
-                  [
-                    "miseInitBash",
-                    call(
-                      v.pkgs.runCommand,
-                      "mise-init-bash",
-                      { nativeBuildInputs: [v.misePackage] },
-                      "mise activate bash | sed '/^export PATH=/d' > \"$out\"\n",
-                    ),
-                  ],
-                  [
-                    "miseInitZsh",
-                    call(
-                      v.pkgs.runCommand,
-                      "mise-init-zsh",
-                      { nativeBuildInputs: [v.misePackage] },
-                      "mise activate zsh | sed '/^export PATH=/d' > \"$out\"\n",
-                    ),
-                  ],
-                  ["misePackage", v.config.programs.mise.package],
-                  [
-                    "nixPathSetup",
-                    nix`export PATH="${call(v.lib.concatStringsSep, ":", v.nixProfileBins)}:${v.config.home.homeDirectory}/.local/bin:$PATH"
+                      ),
+                    ],
+                    [
+                      "jjEvolveFunction",
+                      'jje() {\n  local base="$1"\n  if [[ -z "$base" ]]; then\n    echo "Usage: jje <base>" >&2\n    return 1\n  fi\n  jj duplicate "$base"::@ && jj squash -f "$base"::@ -u\n}\n',
+                    ],
+                    [
+                      "jjPackage",
+                      ifElse(
+                        op(config.programs.jujutsu.package, "!=", null),
+                        config.programs.jujutsu.package,
+                        pkgs.jujutsu,
+                      ),
+                    ],
+                    [
+                      "jjsearchFunction",
+                      '        jjsearch() {\n          local mode="fixed"\n          local search_mode="present"\n          local from="main@origin"\n          local to="@"\n          local pattern\n\n          while [[ $# -gt 0 ]]; do\n            case "$1" in\n              -r|--regex)\n                mode="regex"\n                shift\n                ;;\n              --history)\n                search_mode="history"\n                shift\n                ;;\n              -f|--from)\n                if [[ $# -lt 2 ]]; then\n                  echo "jjsearch: missing value for $1" >&2\n                  return 2\n                fi\n\n                from="$2"\n                shift 2\n                ;;\n              -t|--to)\n                if [[ $# -lt 2 ]]; then\n                  echo "jjsearch: missing value for $1" >&2\n                  return 2\n                fi\n\n                to="$2"\n                shift 2\n                ;;\n              -h|--help)\n                cat <<\'EOF\'\nUsage: jjsearch [--history] [--regex] [--from REVSET] [--to REVSET] PATTERN\n\nDefaults: --from main@origin --to @\nDefault search mode: only lines still present in --to\nUse --history to search each commit in the range\nEOF\n                return 0\n                ;;\n              --)\n                shift\n                break\n                ;;\n              -*)\n                echo "jjsearch: unknown option: $1" >&2\n                return 2\n                ;;\n              *)\n                break\n                ;;\n            esac\n          done\n\n          pattern="$*"\n\n          if [[ -z "$pattern" ]]; then\n            echo "jjsearch: missing search pattern" >&2\n            return 2\n          fi\n\n          if [[ "$search_mode" == "history" ]]; then\n            jj log -G -r "changes($from, $to)" -p --git | awk -v pattern="$pattern" -v mode="$mode" -v search_mode="$search_mode" \'\n            function matches(line) {\n              if (mode == "regex") {\n                return line ~ pattern\n              }\n\n              return index(line, pattern)\n            }\n\n            function column(line) {\n              if (mode == "regex") {\n                match(line, pattern)\n                return RSTART\n              }\n\n              return index(line, pattern)\n            }\n\n            function hunk_start(header,   range, parts) {\n              if (match(header, /\\+[0-9]+(,[0-9]+)?/)) {\n                range = substr(header, RSTART + 1, RLENGTH - 1)\n                split(range, parts, ",")\n\n                return parts[1]\n              }\n\n              return 0\n            }\n\n            function emit_location(col) {\n              if (search_mode == "history") {\n                printf "%s %s:%d:%d\\n", rev, file, new_line, col\n                return\n              }\n\n              printf "%s:%d:%d\\n", file, new_line, col\n            }\n\n            search_mode == "history" && NF >= 5 && $3 ~ /^[0-9]{4}-[0-9]{2}-[0-9]{2}/ {\n              rev = $1\n              file = ""\n              in_hunk = 0\n              next\n            }\n\n            $1 == "diff" && $2 == "--git" {\n              file = $4\n              sub(/^b\\//, "", file)\n              in_hunk = 0\n              next\n            }\n\n            /^@@ / {\n              new_line = hunk_start($0)\n              in_hunk = 1\n              next\n            }\n\n            in_hunk && substr($0, 1, 1) == "-" {\n              next\n            }\n\n            in_hunk && substr($0, 1, 1) == " " {\n              new_line++\n              next\n            }\n\n            in_hunk && substr($0, 1, 1) == "+" {\n              line = substr($0, 2)\n\n              if (matches(line)) {\n                col = column(line)\n\n                if (col < 1) {\n                  col = 1\n                }\n\n                emit_location(col)\n                print "+" line\n              }\n\n              new_line++\n            }\n          \'\n          else\n            jj diff --from "$from" --to "$to" --git | awk -v pattern="$pattern" -v mode="$mode" -v search_mode="$search_mode" \'\n            function matches(line) {\n              if (mode == "regex") {\n                return line ~ pattern\n              }\n\n              return index(line, pattern)\n            }\n\n            function column(line) {\n              if (mode == "regex") {\n                match(line, pattern)\n                return RSTART\n              }\n\n              return index(line, pattern)\n            }\n\n            function hunk_start(header,   range, parts) {\n              if (match(header, /\\+[0-9]+(,[0-9]+)?/)) {\n                range = substr(header, RSTART + 1, RLENGTH - 1)\n                split(range, parts, ",")\n\n                return parts[1]\n              }\n\n              return 0\n            }\n\n            function emit_location(col) {\n              printf "%s:%d:%d\\n", file, new_line, col\n            }\n\n            $1 == "diff" && $2 == "--git" {\n              file = $4\n              sub(/^b\\//, "", file)\n              in_hunk = 0\n              next\n            }\n\n            /^@@ / {\n              new_line = hunk_start($0)\n              in_hunk = 1\n              next\n            }\n\n            in_hunk && substr($0, 1, 1) == "-" {\n              next\n            }\n\n            in_hunk && substr($0, 1, 1) == " " {\n              new_line++\n              next\n            }\n\n            in_hunk && substr($0, 1, 1) == "+" {\n              line = substr($0, 2)\n\n              if (matches(line)) {\n                col = column(line)\n\n                if (col < 1) {\n                  col = 1\n                }\n\n                emit_location(col)\n                print "+" line\n              }\n\n              new_line++\n            }\n          \'\n          fi\n        }\n',
+                    ],
+                    [
+                      "miseInitBash",
+                      call(
+                        v.pkgs.runCommand,
+                        "mise-init-bash",
+                        { nativeBuildInputs: [v.misePackage] },
+                        "mise activate bash | sed '/^export PATH=/d' > \"$out\"\n",
+                      ),
+                    ],
+                    [
+                      "miseInitZsh",
+                      call(
+                        v.pkgs.runCommand,
+                        "mise-init-zsh",
+                        { nativeBuildInputs: [v.misePackage] },
+                        "mise activate zsh | sed '/^export PATH=/d' > \"$out\"\n",
+                      ),
+                    ],
+                    ["misePackage", config.programs.mise.package],
+                    [
+                      "nixPathSetup",
+                      nix`export PATH="${call(v.lib.concatStringsSep, ":", v.nixProfileBins)}:${config.home.homeDirectory}/.local/bin:$PATH"
 `,
-                  ],
-                  [
-                    "nixProfileBins",
-                    [nix`${v.config.home.profileDirectory}/bin`, "/nix/var/nix/profiles/default/bin"],
-                  ],
-                  [
-                    "nixfilesHereFunction",
-                    nix`nixfiles-here() {
+                    ],
+                    [
+                      "nixProfileBins",
+                      [nix`${config.home.profileDirectory}/bin`, "/nix/var/nix/profiles/default/bin"],
+                    ],
+                    [
+                      "nixfilesHereFunction",
+                      nix`nixfiles-here() {
   local target="\${XDG_CONFIG_HOME:-$HOME/.config}/nixfiles"
   local src
   src="$(pwd)"
@@ -156,86 +158,86 @@ zsh -fc 'zcompile "$1"' zcompile "$out/share/zsh/site-functions/_jj"
   echo "Linked $target -> $src"
 }
 `,
-                  ],
-                  ["pnpmBin", nix`${v.pnpmHome}/bin`],
-                  ["pnpmHome", nix`${v.config.home.homeDirectory}/.local/share/pnpm`],
-                  [
-                    "pnpmNixBin",
-                    nix`${sel(v.inputs, "self", "packages", nix`${v.pkgs.stdenv.hostPlatform.system}`, "pnpm")}/bin`,
-                  ],
-                  ["shellAliasNames", call(v.builtins.attrNames, v.config.home.shellAliases)],
-                  [
-                    "shellAliasPattern",
-                    call(v.lib.concatStringsSep, "|", call(v.map, v.lib.escapeRegex, v.shellAliasNames)),
-                  ],
-                  [
-                    "shellAliasesFunction",
-                    nix`aliases() {
+                    ],
+                    ["pnpmBin", nix`${v.pnpmHome}/bin`],
+                    ["pnpmHome", nix`${config.home.homeDirectory}/.local/share/pnpm`],
+                    [
+                      "pnpmNixBin",
+                      nix`${sel(v.inputs, "self", "packages", nix`${v.pkgs.stdenv.hostPlatform.system}`, "pnpm")}/bin`,
+                    ],
+                    ["shellAliasNames", call(v.builtins.attrNames, config.home.shellAliases)],
+                    [
+                      "shellAliasPattern",
+                      call(v.lib.concatStringsSep, "|", call(v.map, v.lib.escapeRegex, v.shellAliasNames)),
+                    ],
+                    [
+                      "shellAliasesFunction",
+                      nix`aliases() {
   alias | sed -E 's/^alias //' | grep -E '^(${v.shellAliasPattern})='
 }
 `,
+                    ],
+                    [
+                      "starshipInitBash",
+                      call(
+                        v.pkgs.runCommand,
+                        "starship-init-bash",
+                        { nativeBuildInputs: [pkgs.starship] },
+                        'starship init bash --print-full-init > "$out"\n',
+                      ),
+                    ],
+                    [
+                      "starshipInitZsh",
+                      call(
+                        v.pkgs.runCommand,
+                        "starship-init-zsh",
+                        { nativeBuildInputs: [pkgs.starship] },
+                        'starship init zsh > "$out"\n',
+                      ),
+                    ],
                   ],
-                  [
-                    "starshipInitBash",
-                    call(
-                      v.pkgs.runCommand,
-                      "starship-init-bash",
-                      { nativeBuildInputs: [pkgs.starship] },
-                      'starship init bash --print-full-init > "$out"\n',
-                    ),
-                  ],
-                  [
-                    "starshipInitZsh",
-                    call(
-                      v.pkgs.runCommand,
-                      "starship-init-zsh",
-                      { nativeBuildInputs: [pkgs.starship] },
-                      'starship init zsh > "$out"\n',
-                    ),
-                  ],
-                ],
-                {
-                  home: {
-                    shellAliases: {
-                      ai: "gh copilot suggest -t shell",
-                      gitaliases: "git config --global --get-regexp '^alias\\.' | sed -E 's/^alias\\.//'",
-                      gitconfig: "code ~/.gitconfig",
-                      gitignore: "code ~/.gitignore",
-                      jjaliases: "jj config list aliases --user | sed -E 's/^aliases\\.//'",
-                      jjconfig: "code $(jj config path --user)",
-                      jjpush: "jj push",
-                      nixapply:
-                        "nixfiles-configure-nix-cache && nixfiles-absolute-worktrees && nh home switch -c macbook -b hm-backup",
-                      nixbootstrap: "nixfiles-bootstrap",
-                      nixcheck: "nixfiles-check",
-                      nixdoctor: "nixfiles-doctor",
-                      nixlint: "nixfiles-check",
-                      nixswitch:
-                        "nixfiles-configure-nix-cache && nixfiles-absolute-worktrees && nh home switch -c macbook -b hm-backup",
-                      nixupdate:
-                        "nixfiles-configure-nix-cache && nixfiles-absolute-worktrees && nh home switch -c macbook -b hm-backup -u",
-                      nixupdateall: "nixfiles-update-all",
-                      npmrc: "code ~/.npmrc",
-                      nts: "node --no-warnings=ExperimentalWarning --experimental-strip-types --experimental-transform-types --env-file-if-exists=.env",
-                      opencodeconfig: "code ~/.config/opencode/opencode.json",
-                      pdev: "pnpm run dev",
-                      pkil: "pik",
-                      pkit: "pik",
-                      plan: "plannotator",
-                      pn: "pnpm",
-                      pnp: "pnpm",
-                      pnpmi: "pnpm i",
-                      ppnm: "pnpm",
-                      realpnpm: nix`${getExe(sel(v.inputs, "self", "packages", nix`${v.pkgs.stdenv.hostPlatform.system}`, "pnpm"))}`,
-                      sauce: "source ~/.config/zsh/.zshrc",
-                      sk: nix`${getExe(pkgs.nodejs_24)} ${v.config.home.homeDirectory}/dev/deps/skepsis/cli.ts`,
-                      ts: ", tsgo --noEmit",
-                      zshconfig: "code ~/.config/zsh/.zshrc",
+                  {
+                    home: {
+                      shellAliases: {
+                        ai: "gh copilot suggest -t shell",
+                        gitaliases: "git config --global --get-regexp '^alias\\.' | sed -E 's/^alias\\.//'",
+                        gitconfig: "code ~/.gitconfig",
+                        gitignore: "code ~/.gitignore",
+                        jjaliases: "jj config list aliases --user | sed -E 's/^aliases\\.//'",
+                        jjconfig: "code $(jj config path --user)",
+                        jjpush: "jj push",
+                        nixapply:
+                          "nixfiles-configure-nix-cache && nixfiles-absolute-worktrees && nh home switch -c macbook -b hm-backup",
+                        nixbootstrap: "nixfiles-bootstrap",
+                        nixcheck: "nixfiles-check",
+                        nixdoctor: "nixfiles-doctor",
+                        nixlint: "nixfiles-check",
+                        nixswitch:
+                          "nixfiles-configure-nix-cache && nixfiles-absolute-worktrees && nh home switch -c macbook -b hm-backup",
+                        nixupdate:
+                          "nixfiles-configure-nix-cache && nixfiles-absolute-worktrees && nh home switch -c macbook -b hm-backup -u",
+                        nixupdateall: "nixfiles-update-all",
+                        npmrc: "code ~/.npmrc",
+                        nts: "node --no-warnings=ExperimentalWarning --experimental-strip-types --experimental-transform-types --env-file-if-exists=.env",
+                        opencodeconfig: "code ~/.config/opencode/opencode.json",
+                        pdev: "pnpm run dev",
+                        pkil: "pik",
+                        pkit: "pik",
+                        plan: "plannotator",
+                        pn: "pnpm",
+                        pnp: "pnpm",
+                        pnpmi: "pnpm i",
+                        ppnm: "pnpm",
+                        realpnpm: nix`${getExe(sel(v.inputs, "self", "packages", nix`${v.pkgs.stdenv.hostPlatform.system}`, "pnpm"))}`,
+                        sauce: "source ~/.config/zsh/.zshrc",
+                        sk: nix`${getExe(pkgs.nodejs_24)} ${config.home.homeDirectory}/dev/deps/skepsis/cli.ts`,
+                        ts: ", tsgo --noEmit",
+                        zshconfig: "code ~/.config/zsh/.zshrc",
+                      },
                     },
-                  },
-                  programs: {
-                    bash: {
-                      initExtra: mkAfter(nix`${v.nixPathSetup}
+                    programs: {
+                      bash: {
+                        initExtra: mkAfter(nix`${v.nixPathSetup}
 export PNPM_HOME="${v.pnpmHome}"
 export PNPM_STORE_DIR="${v.pnpmHome}/store"
 export PATH="${v.pnpmNixBin}:${v.pnpmBin}:$PATH"
@@ -255,14 +257,14 @@ ${v.approveFunction}
   source ${v.miseInitBash}
   source ${v.starshipInitBash}
 `),
-                    },
-                    zsh: {
-                      completionInit: nix`fpath+=("${v.jjCompletionZsh}/share/zsh/site-functions")
+                      },
+                      zsh: {
+                        completionInit: nix`fpath+=("${v.jjCompletionZsh}/share/zsh/site-functions")
 autoload -U compinit && compinit -C
 autoload -Uz _jj && compdef _jj jj
 `,
-                      initContent: mkMerge([
-                        mkBefore(nix`${v.nixPathSetup}
+                        initContent: mkMerge([
+                          mkBefore(nix`${v.nixPathSetup}
 export PNPM_HOME="${v.pnpmHome}"
 export PNPM_STORE_DIR="${v.pnpmHome}/store"
 export PATH="${v.pnpmNixBin}:${v.pnpmBin}:$PATH"
@@ -292,15 +294,15 @@ ${v.nixfilesHereFunction}
 ${v.approveFunction}
 ${v.shellAliasesFunction}
 `),
-                        mkAfter(nix`source ${v.miseInitZsh}
+                          mkAfter(nix`source ${v.miseInitZsh}
 source ${v.starshipInitZsh}
 source ${v.direnvHookZsh}
 `),
-                      ]),
+                        ]),
+                      },
                     },
                   },
-                },
-              ),
+                ),
             ),
           },
         },

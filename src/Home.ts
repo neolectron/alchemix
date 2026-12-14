@@ -6,10 +6,9 @@ import * as Provider from "alchemy/Provider";
 import { Resource } from "alchemy/Resource";
 import * as Effect from "effect/Effect";
 import { NixError } from "./exec.ts";
-import type { HomeConfig } from "../generated/home.ts";
 import type { PackageName } from "../generated/packages.ts";
 import type { Machine } from "./Machine.ts";
-import { type FlakeConfiguration, type Package, pkg } from "./nix.ts";
+import { type FlakeConfiguration, type FlakeModule, type HomeOptions as HomeOptionTypes, type NixApply, type Package, pkg } from "./nix.ts";
 import {
   evaluate,
   inlineModules,
@@ -52,7 +51,9 @@ export interface HomeProps {
   /** Orders the home after its machine, which creates the user. */
   after?: string;
   /** home-manager config written in TypeScript, typed from home-manager's own options. */
-  config?: HomeConfig;
+  config?: HomeOptionTypes;
+  /** Typed modules (`module.homeManager(…)`) and modules flakes export. */
+  imports?: Array<FlakeModule<"homeManager"> | NixApply>;
   /** A flake's `homeConfigurations.X`, deployed as it is (see MachineProps.adopt). */
   adopt?: FlakeConfiguration<"home">;
   /** Packages for `home.packages`: nixpkgs names or package refs. */
@@ -89,7 +90,9 @@ type HomeOptions = {
   homeDirectory?: string;
   configuration?: string;
   /** home-manager config written in TypeScript: `programs.tmux.enable`, … all typed. */
-  config?: HomeConfig;
+  config?: HomeOptionTypes;
+  /** Typed modules (`module.homeManager(…)`) and modules flakes export. */
+  imports?: Array<FlakeModule<"homeManager"> | NixApply>;
   /** Packages for `home.packages`: `"eza"` (any nixpkgs name) or `pkgs.eza` / `flakes.x.default`. */
   packages?: Array<PackageName | Package>;
   /** A flake's `homeConfigurations.X`, deployed as it is. */
@@ -113,7 +116,7 @@ type HomeOptions = {
  * machine with Nix (`ssh`, or this machine when omitted).
  */
 export const Home = (id: string, options: HomeOptions) => {
-  const { user, homeDirectory, configuration, config, adopt } = options;
+  const { user, homeDirectory, configuration, config, adopt, imports } = options;
   const packages = options.packages?.map((p) => (typeof p === "string" ? pkg(p) : p));
   if ("on" in options) {
     const machine = options.on.Props;
@@ -123,6 +126,7 @@ export const Home = (id: string, options: HomeOptions) => {
       configuration,
       config,
       adopt,
+      imports,
       packages,
       system: machine.system ?? localSystem(),
       ssh: machine.ssh && { ...machine.ssh, user },
@@ -138,6 +142,7 @@ export const Home = (id: string, options: HomeOptions) => {
     configuration,
     config,
     adopt,
+    imports,
     packages,
     system: options.system ?? localSystem(),
     ssh: options.ssh && { ...options.ssh, user },
@@ -162,7 +167,7 @@ const currentGeneration = (t: Target, props: HomeProps) =>
   exec(t, `readlink -f ${profile(props)} || true`).pipe(Effect.map((s) => s.trim()));
 
 const evaluateHome = (dir: string, props: HomeProps, bound: Module[]) => {
-  const modules = [...inlineModules(props.config, props.packages, ["home", "packages"]), ...bound];
+  const modules = [...inlineModules(props.config, props.packages, ["home", "packages"], props.imports), ...bound];
   if (props.adopt) {
     return evaluate(dir, "adopt.nix", { configuration: `(${props.adopt.__nix})`, kind: nixString("home") }, modules, secretsDir(props));
   }
@@ -203,7 +208,7 @@ const converge = (
     const drvPath = yield* evaluateHome(path.join(ROOT, ".alchemix", "build", id), props, modules);
     const generation = yield* realise(drvPath);
     yield* writeSecrets(props.ssh, secretsDir(props), [
-      ...inlineModules(props.config, props.packages, ["home", "packages"]),
+      ...inlineModules(props.config, props.packages, ["home", "packages"], props.imports),
       ...modules,
     ]);
     const current = yield* currentGeneration(props.ssh, props);
@@ -250,6 +255,8 @@ export const HomeProvider = () =>
       return { ...output, generation: yield* currentGeneration(olds.ssh, olds) };
     }),
     delete: Effect.fn(function* ({ id, olds, session }) {
-      yield* converge(id, olds, [], (m) => session.note(m));
+      // Back to the base configuration alone (see Nix.Machine).
+      const base = { ...olds, config: undefined, packages: undefined, imports: undefined };
+      yield* converge(id, base, [], (m) => session.note(m));
     }),
   });

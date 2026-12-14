@@ -12,11 +12,17 @@ import * as path_ from "node:path";
 import type { Output } from "alchemy/Output";
 import * as Redacted from "effect/Redacted";
 import type { FlakeConfigurations, FlakeModules, FlakeName, Flakes } from "../generated/flakes.ts";
+import type { Darwin, Home, Nixos } from "../generated/options.ts";
 import type { PackageName, Pkgs } from "../generated/packages.ts";
 
-/** A Nix expression, rendered verbatim (in parentheses). */
-export interface NixExpr {
+/**
+ * A Nix expression, rendered verbatim (in parentheses). `T` (type only) is
+ * what it evaluates to: `config.home.homeDirectory` is a `NixExpr<string>`;
+ * an expression of unknown type (`raw`, a `v.x` variable) is `NixExpr<any>`.
+ */
+export interface NixExpr<T = any> {
   readonly __nix: string;
+  readonly __type?: T;
   /**
    * Names the expression refers to, bound once at the top of the rendered
    * module (`let <name> = <expr>; in`), e.g. a flake-parts scope shared by
@@ -24,10 +30,11 @@ export interface NixExpr {
    */
   readonly __bind?: Readonly<Record<string, string>>;
 }
-/** A function applied to rendered arguments: `lib.mkForce <v>`. */
-export interface NixApply {
+/** A function applied to rendered arguments: `lib.mkForce <v>`. `T`: what it evaluates to. */
+export interface NixApply<T = any> {
   readonly __nixApply: string;
   readonly args: ReadonlyArray<unknown>;
+  readonly __type?: T;
 }
 /** A derivation: a nixpkgs package, a flake's package, or `raw("…")`. */
 export interface Package extends NixExpr {
@@ -41,19 +48,23 @@ export interface PackageSet extends NixExpr {
 
 export type Str = string | Redacted.Redacted<string>;
 /** What an option accepts: its own type, a Nix expression, or an Alchemy Output. */
-export type In<T> = T | NixExpr | NixApply | Output<T>;
+export type In<T> = T | NixExpr<T> | NixApply<T> | Output<T>;
 
 export const raw = (code: string): NixExpr => ({ __nix: code });
-const apply = (fn: string, ...args: unknown[]): NixApply => ({ __nixApply: fn, args });
+const apply = <T = any>(fn: string, ...args: unknown[]): NixApply<T> => ({ __nixApply: fn, args });
 
-export const mkForce = <T>(v: T) => apply("lib.mkForce", v);
-export const mkDefault = <T>(v: T) => apply("lib.mkDefault", v);
-export const mkBefore = <T>(v: T) => apply("lib.mkBefore", v);
-export const mkAfter = <T>(v: T) => apply("lib.mkAfter", v);
-export const mkOrder = <T>(priority: number, v: T) => apply("lib.mkOrder", priority, v);
-export const mkMerge = (vs: ReadonlyArray<unknown> | NixApply) => apply("lib.mkMerge", vs);
-export const mkIf = <T>(cond: unknown, v: T) => apply("lib.mkIf", cond, v);
-export const mkOverride = <T>(priority: number, v: T) => apply("lib.mkOverride", priority, v);
+// Typed by where they go (`NoInfer`): `enable: mkDefault("yes")` is an error
+// when `enable` is a boolean, object literals are checked for unknown
+// options as if written directly, and `xdg: mkIf(c, { … })` is the type of
+// `xdg` itself. (Their value is a Nix expression; the type is where it fits.)
+export const mkForce = <T = any>(v: NoInfer<T>) => apply("lib.mkForce", v) as T;
+export const mkDefault = <T = any>(v: NoInfer<T>) => apply("lib.mkDefault", v) as T;
+export const mkBefore = <T = any>(v: NoInfer<T>) => apply("lib.mkBefore", v) as T;
+export const mkAfter = <T = any>(v: NoInfer<T>) => apply("lib.mkAfter", v) as T;
+export const mkOrder = <T = any>(priority: number, v: NoInfer<T>) => apply("lib.mkOrder", priority, v) as T;
+export const mkMerge = <T = any>(vs: NoInfer<ReadonlyArray<T>> | NixApply) => apply("lib.mkMerge", vs) as T;
+export const mkIf = <T = any>(cond: unknown, v: NoInfer<T>) => apply("lib.mkIf", cond, v) as T;
+export const mkOverride = <T = any>(priority: number, v: NoInfer<T>) => apply("lib.mkOverride", priority, v) as T;
 
 const DYN = "\u0000nix:";
 /**
@@ -62,9 +73,9 @@ const DYN = "\u0000nix:";
  */
 export const dyn = (name: unknown) => `${DYN}${JSON.stringify(name)}`;
 /** `lib.getExe pkg`: the path of a package's main program, as a string. */
-export const getExe = (pkg: Package | NixApply): NixApply => apply("lib.getExe", pkg);
+export const getExe = (pkg: Package | NixApply): NixApply<string> => apply("lib.getExe", pkg);
 /** `"…${getExe(pkgs.x)}…"`: a string with Nix values interpolated. */
-export const nix = (strings: TemplateStringsArray, ...values: unknown[]): NixApply =>
+export const nix = (strings: TemplateStringsArray, ...values: unknown[]): NixApply<string> =>
   apply("__interpolate", strings.slice(), ...values);
 
 const KEYWORDS = new Set(["let", "in", "with", "rec", "inherit", "if", "then", "else", "assert", "or"]);
@@ -317,7 +328,7 @@ export const textFile = (name: string, text: string): NixExpr => ({
 // ------------------------------------------------------------- modules in TypeScript
 
 /** `builtins.toJSON v`: Nix's JSON (sorted keys), e.g. for a config file's text. */
-export const toJSON = (v: unknown): NixApply => apply("builtins.toJSON", v);
+export const toJSON = (v: unknown): NixApply<string> => apply("builtins.toJSON", v);
 
 /** `pkg.override { … }`: a package with different build arguments. */
 export const override = (pkg: Package, args: Record<string, unknown>): Package => ({
@@ -371,7 +382,7 @@ export const v: Ref = new Proxy({} as Ref, {
   get: (_, p) => (typeof p === "symbol" || RESERVED.has(p) ? undefined : ref(p)),
 });
 
-const form = (name: string, ...args: unknown[]): NixApply => ({ __nixApply: name, args });
+const form = <T = any>(name: string, ...args: unknown[]): NixApply<T> => ({ __nixApply: name, args });
 const paren = (x: unknown, indent: string) => {
   const r = render(x, indent);
   return /^[({["]/.test(r) && !/^\{[\s\S]*\}\s*:/.test(r) ? r : `(${r})`;
@@ -409,13 +420,13 @@ export const call = (f: unknown, ...args: unknown[]) => form("__call", f, ...arg
 /** `x: body`, `{ a, b ? 1, ... } @ args: body`. The body refers to arguments as `v.a`. */
 export const lam = (params: Formals, body: unknown) => form("__lam", params, body);
 /** `let a = 1; inherit b; in body`. */
-export const letIn = (binds: Binds, body: unknown) => form("__let", binds, body);
+export const letIn = <T = any>(binds: Binds, body: NoInfer<T>) => form("__let", binds, body) as T;
 /** `with env; body`. */
-export const withScope = (env: unknown, body: unknown) => form("__with", env, body);
+export const withScope = <T = any>(env: unknown, body: NoInfer<T>) => form("__with", env, body) as T;
 /** `if c then t else e`. */
-export const ifElse = (c: unknown, t: unknown, e: unknown) => form("__if", c, t, e);
+export const ifElse = <T = any>(c: unknown, t: NoInfer<T>, e: NoInfer<T>) => form("__if", c, t, e) as T;
 /** `assert c; body`. */
-export const assertThen = (c: unknown, body: unknown) => form("__assert", c, body);
+export const assertThen = <T = any>(c: unknown, body: NoInfer<T>) => form("__assert", c, body) as T;
 /** A binary operator: `op(a, "//", b)`, `op(xs, "++", ys)`, `op(a, "==", b)`. */
 export const op = (l: unknown, o: "+" | "-" | "*" | "/" | "++" | "//" | "==" | "!=" | "<" | ">" | "<=" | ">=" | "&&" | "||" | "->", r: unknown) =>
   form("__op", l, o, r);
@@ -435,10 +446,10 @@ export const path = (p: string) => {
   return form("__lit", p);
 };
 /** A float that is a whole number (`1.0`), which JavaScript would turn into an integer. */
-export const float = (literal: string) => form("__lit", literal);
+export const float = (literal: string) => form<number>("__lit", literal);
 
 /** `inherit name;` as an attrset or `let` value: `{ pkgs: inherited }`. */
-export const inherited = Object.freeze({ __inherited: true as const });
+export const inherited = Object.freeze({ __inherited: true as const }) as unknown as NixExpr;
 const isInherited = (x: unknown) => typeof x === "object" && x !== null && (x as { __inherited?: boolean }).__inherited === true;
 
 /**
@@ -492,3 +503,83 @@ export const typescriptFlake = <F extends keyof FlakeConfigurations & FlakeName>
     }),
   };
 };
+
+// ------------------------------------------------------------- typed modules
+// A module of a known class (what `pnpm import` emits for every module it
+// can place: flake-parts features, nixosSystem modules, imports,
+// home-manager.users…). Its body is checked against the option types, and
+// its arguments are typed: `config` reads options, `pkgs` lists packages.
+// Rendering is unchanged: `module.nixos(f, fn)` is `lam(f, fn(args))`.
+
+/**
+ * A config option tree read back: `config.home.homeDirectory` is a
+ * `NixExpr<string>`; groups and attrsets of options read deeper.
+ */
+export type Read<T> = [ValueOf<NonNullable<T>>] extends [infer X]
+  ? [X] extends [never]
+    ? NixExpr<any>
+    : [X] extends [Package | ReadonlyArray<any> | string | number | boolean | null | Redacted.Redacted<any>]
+      ? NixExpr<X>
+      : [X] extends [object]
+        ? { readonly [K in keyof X]-?: Read<X[K]> } & NixExpr<X>
+        : NixExpr<X>
+  : never;
+/** The value of an option or group typed `In<X>`: X (read from its `NixApply<X>` member). */
+type OptionValue<T> = T extends NixApply<infer X> ? X : never;
+/** `In<X>` -> X; a plain type (the config root) as it is. */
+type ValueOf<T> = [OptionValue<T>] extends [never] ? T : OptionValue<T>;
+/** A group of options (`programs`), without its `In<…>`: what generated/options.ts extends. */
+export type Group<T> = ValueOf<NonNullable<T>>;
+
+/** What every module may set besides options (`imports`, `_file`, `_module.args`…). */
+export type ModuleMeta = {
+  imports?: In<ReadonlyArray<unknown>>;
+  _class?: string;
+  _file?: unknown;
+  key?: unknown;
+  disabledModules?: unknown;
+  meta?: unknown;
+  freeformType?: unknown;
+  _module?: unknown;
+};
+/** A module's body: options set directly, or `{ options; config; }`. */
+export type ModuleBody<C> = (C & ModuleMeta) | (ModuleMeta & { config?: In<C>; options?: unknown });
+export type Module<C> = ModuleBody<C> | NixApply<ModuleBody<C>>;
+/** A module's arguments: `config` and `pkgs` typed, the rest (`lib`, `inputs`…) any. */
+export type ModuleArgs<C> = { readonly config: Read<C>; readonly pkgs: Pkgs; readonly [name: string]: any };
+
+type ModuleOf<C> = {
+  /** A module that is an attrset. */
+  (body: Module<C>): NixApply;
+  /** A module that is a function of its arguments (`{ config, pkgs, ... }: …`). */
+  (params: Formals, fn: (args: ModuleArgs<C>) => Module<C>): NixApply;
+};
+const moduleOf = <C>(): ModuleOf<C> =>
+  ((a: unknown, fn?: (args: unknown) => unknown) => (fn ? lam(a as Formals, fn(v)) : a)) as ModuleOf<C>;
+
+/** `module.nixos(…)`, `module.homeManager(…)`, `module.darwin(…)` for one set of option types. */
+export const typedModules = <Nixos, Home, Darwin>() => ({
+  nixos: moduleOf<Nixos>(),
+  homeManager: moduleOf<Home>(),
+  darwin: moduleOf<Darwin>(),
+});
+
+/** Option types of NixOS, home-manager and nix-darwin, with every locked flake's modules (niri, nixvim…). */
+export type { Darwin as DarwinOptions, Home as HomeOptions, Nixos as NixosOptions };
+
+/**
+ * Typed modules, written by hand or by `pnpm import`:
+ *
+ * ```ts
+ * module.homeManager({ formals: ["config", "pkgs"], ellipsis: true }, ({ config, pkgs }) => ({
+ *   home: { packages: [pkgs.eza] },
+ *   programs: { niri: { settings: { input: { keyboard: { xkb: { layout: "fr" } } } } } },
+ *   xdg: { configFile: { "x/y": { text: nix`home is ${config.home.homeDirectory}` } } },
+ * }));
+ * ```
+ *
+ * Bodies are checked against the options (pinned nixpkgs / home-manager /
+ * nix-darwin, plus every module of the flakes in gen/flakes.json), and
+ * `config` reads are typed. Pass them to `Nix.Machine` / `Nix.Home` `imports`.
+ */
+export const module = typedModules<Nixos, Home, Darwin>();

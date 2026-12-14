@@ -10,6 +10,7 @@ import {
   mkForce,
   mkMerge,
   mkOrder,
+  module,
   nix,
   op,
   path,
@@ -30,10 +31,10 @@ export default lam(
       flake: {
         modules: {
           darwin: {
-            terminal: {
+            terminal: module.darwin({
               nixpkgs: { overlays: v.overlays },
               services: { "eternal-terminal": { enable: true } },
-            },
+            }),
           },
           homeManager: {
             terminal: call(v.helpers.mkHybrid, {
@@ -182,16 +183,13 @@ export default lam(
             }),
           },
           nixos: {
-            terminal: lam(
-              { formals: ["pkgs"], ellipsis: true },
-              {
-                console: { useXkbConfig: true },
-                nixpkgs: { overlays: v.overlays },
-                programs: { zsh: { enable: true } },
-                services: { "eternal-terminal": { enable: true } },
-                users: { users: { [dyn(nix`${v.username}`)]: { shell: pkgs.zsh } } },
-              },
-            ),
+            terminal: module.nixos({ formals: ["pkgs"], ellipsis: true }, ({ pkgs }) => ({
+              console: { useXkbConfig: true },
+              nixpkgs: { overlays: v.overlays },
+              programs: { zsh: { enable: true } },
+              services: { "eternal-terminal": { enable: true } },
+              users: { users: { [dyn(nix`${v.username}`)]: { shell: pkgs.zsh } } },
+            })),
           },
         },
       },

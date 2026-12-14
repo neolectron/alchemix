@@ -1,7 +1,7 @@
 {
   "extends": "../../tsconfig.json",
   "compilerOptions": { "noEmit": true },
-  "include": ["bad.ts", "complete.ts"],
+  "include": ["bad.ts", "complete.ts", "typed-bad.ts"],
   "exclude": [],
   "contentMappers": [
     {

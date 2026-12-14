@@ -12,5 +12,8 @@
   },
   "vincent": "git+https://github.com/Vincent-HD/.nixfiles?lfs=1",
   "astahmer": "github:astahmer/nixfiles",
-  "christopher": "github:Christopher2K/nix-config"
+  "christopher": "github:Christopher2K/nix-config",
+  "niri": {
+    "follows": "nixfiles/niri"
+  }
 }
