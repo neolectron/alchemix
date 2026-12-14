@@ -70,7 +70,7 @@ for (const flake of ["nixfiles", "vincent", "astahmer", "christopher"]) {
       const imported: Imported = await import(`../features/${flake}/index.ts`);
       const original = drvs(flake);
       const ours = drvs(flake, renderFeatures(flake, imported));
-      expect(Object.values(original).some((d) => d.endsWith(".drv"))).toBe(true);
+      expect(Object.values(original).some((d) => d.endsWith(".drv")), JSON.stringify(original, null, 2)).toBe(true);
       expect(ours).toEqual(original);
     }, 1_800_000);
 
