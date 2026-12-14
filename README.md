@@ -176,6 +176,56 @@ Alchemy runs your TypeScript; Nix still does all the building. Per machine or ho
 The machine never sees TypeScript or the generated files: it gets a store
 path, exactly as with `nixos-rebuild --target-host`.
 
+## Any Nix config, as it is
+
+Two layers, so nothing has to be rewritten on day one:
+
+**1. Adopt.** Any `nixosConfigurations.X`, `darwinConfigurations.X` or
+`homeConfigurations.X` of a locked flake ([gen/flakes.json](gen/flakes.json))
+becomes a `Nix.Machine` / `Nix.Home`, names typed from what the flake defines:
+
+```ts
+yield* Nix.Machine("studio", { adopt: flakeConfiguration("christopher", "darwin", "studio"), ssh, signingKey });
+yield* Nix.Home("me", { adopt: flakeConfiguration("astahmer", "home", "cachyos"), user: "me" });
+```
+
+Services, `config` and `packages` still go on top (`extendModules`).
+[test/adopt.test.ts](test/adopt.test.ts): all 10 configurations of 4 repos
+(neolectron, Vincent-HD, astahmer, Christopher2K; NixOS, nix-darwin, standalone
+home-manager) evaluate to **exactly** the flake's own derivation. A config
+that is broken upstream (astahmer's `workstation` builds a Swift package during
+evaluation, and it fails) fails the same way through alchemix.
+
+**2. Import.** `pnpm import <flake>` converts every
+`flake.modules.<class>.<name>` of a flake-parts flake to TypeScript under
+`features/<flake>/`, one `.ts` per `.nix` file
+([import/](import)): a Nix parser over `nix-instantiate --parse`, typed
+output (`pkgs.x`, `mkDefault`, `mkIf`, `mkOrder`, `` nix`…${x}` ``, attrsets,
+lists) and `raw("…")` for the rest, with the original scope kept (same
+arguments and `let`s, flake-parts' own `config`/`inputs` through a debug
+re-evaluation), so raw Nix means exactly what it meant.
+
+| Flake | Features imported | Typed values | Raw values |
+|---|---|---|---|
+| neolectron/nixfiles | 60/60 | 936 | 214 |
+| Vincent-HD/.nixfiles | 90/90 | 1,309 | 502 |
+| astahmer/nixfiles | 41/41 | 650 | 435 |
+| Christopher2K/nix-config | 67/67 | 385 | 169 |
+
+[test/import.test.ts](test/import.test.ts): with **every** feature replaced by
+its TypeScript version, every configuration of each flake is the same
+derivation; changing one TypeScript feature does change the system (the
+override is real).
+
+Getting identical hashes meant matching Nix exactly where it is subtle:
+- **Floats**: `--parse` prints `1.0` as `1`; float literals are marked before parsing.
+- **Interpolation**: `"${path}/x"` prints as `path + "/x"`, which is path
+  concatenation once re-parsed (a different store path); interpolated strings
+  are marked and rebuilt. A literal `''${` prints as `"$" + "{"` and must stay literal.
+- **Merge order**: flake-parts nests each definition three `imports` deep and
+  merges a feature's files in its own order; the importer reads that order from
+  the flake itself.
+
 ## Porting a real config: `neolectron/nixfiles`' frostbit
 
 [hosts/frostbit.ts](hosts/frostbit.ts) is `hosts/frostbit/default.nix` in
@@ -183,7 +233,7 @@ TypeScript: the feature list (checked against what the flake exports), the
 user, the home-manager wiring. Features come from the flake as they are
 (`flakeModules.nixfiles.nixos.terminal`) or from TypeScript, one at a time:
 [locale, steam, chrome, utility-apps](features/nixfiles/) are rewritten with
-`nixosModule()` / `homeModule()`.
+`nixosModule()` / `homeModule()`, and now all 60 features come from `pnpm import nixfiles`.
 
 [test/frostbit.test.ts](test/frostbit.test.ts) proves it's the same machine:
 the TypeScript version evaluates to **the same derivation** as
@@ -308,7 +358,7 @@ Then it runs the real `alchemy` CLI against them:
 | remove a service | Dropping `ClaudeCode` from the stack: `[alice/claude] unbind`, alice's home re-activates without it, her secret is deleted, both machines `noop`. |
 | destroy | Both machines back on their booted base system, alice's home back to an empty generation. Service unit gone, secrets removed, `claude` gone. |
 
-Last local run: **22/22 passed** (13 e2e on fresh VMs, 3 type tests, 4 LSP tests, 2 frostbit port tests).
+Last local run: **45/45 passed** (VM e2e, type/LSP tests, adoption of 10 configs, import proofs for 4 flakes).
 
 ### macOS: nix-darwin + home-manager on the runner
 

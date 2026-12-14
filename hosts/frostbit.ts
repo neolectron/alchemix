@@ -8,10 +8,7 @@
  */
 import type { FlakeModules } from "../generated/flakes.ts";
 import type { MachineProps } from "../src/Machine.ts";
-import { chrome } from "../features/nixfiles/chrome.ts";
-import { locale } from "../features/nixfiles/locale.ts";
-import { steam } from "../features/nixfiles/steam.ts";
-import { utilityApps } from "../features/nixfiles/utility-apps.ts";
+import { features as imported } from "../features/nixfiles/index.ts";
 import { type FlakeModule, flakeInput, flakeModules } from "../src/nix.ts";
 
 const nixfiles = flakeModules.nixfiles;
@@ -40,17 +37,20 @@ export const features = [
 ] as const satisfies ReadonlyArray<Feature>;
 
 /**
- * Features already rewritten in TypeScript (features/nixfiles/*.ts). They
- * take the place of the flake's module at the same position, so list
+ * Features in TypeScript (features/nixfiles/, from `pnpm import nixfiles`).
+ * They take the place of the flake's module at the same position, so list
  * options (home.packages…) merge in the same order.
  */
 type Ported = { nixos?: FlakeModule<"nixos">; homeManager?: FlakeModule<"homeManager"> };
-export const ported: Partial<Record<Feature, Ported>> = {
-  locale: { nixos: locale },
-  chrome: { homeManager: chrome },
-  "utility-apps": { homeManager: utilityApps },
-  steam: { nixos: steam },
-};
+export const ported: Partial<Record<Feature, Ported>> = Object.fromEntries(
+  features.map((f) => [
+    f,
+    {
+      ...(f in imported.nixos ? { nixos: (imported.nixos as Record<string, FlakeModule<"nixos">>)[f] } : {}),
+      ...(f in imported.homeManager ? { homeManager: (imported.homeManager as Record<string, FlakeModule<"homeManager">>)[f] } : {}),
+    },
+  ]),
+);
 
 const halves = <C extends "nixos" | "homeManager">(
   cls: C,

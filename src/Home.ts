@@ -9,7 +9,7 @@ import { NixError } from "./exec.ts";
 import type { HomeConfig } from "../generated/home.ts";
 import type { PackageName } from "../generated/packages.ts";
 import type { Machine } from "./Machine.ts";
-import { type Package, pkg } from "./nix.ts";
+import { type FlakeConfiguration, type Package, pkg } from "./nix.ts";
 import {
   evaluate,
   inlineModules,
@@ -53,6 +53,8 @@ export interface HomeProps {
   after?: string;
   /** home-manager config written in TypeScript, typed from home-manager's own options. */
   config?: HomeConfig;
+  /** A flake's `homeConfigurations.X`, deployed as it is (see MachineProps.adopt). */
+  adopt?: FlakeConfiguration<"home">;
   /** Packages for `home.packages`: nixpkgs names or package refs. */
   packages?: Array<PackageName | Package>;
 }
@@ -90,6 +92,8 @@ type HomeOptions = {
   config?: HomeConfig;
   /** Packages for `home.packages`: `"eza"` (any nixpkgs name) or `pkgs.eza` / `flakes.x.default`. */
   packages?: Array<PackageName | Package>;
+  /** A flake's `homeConfigurations.X`, deployed as it is. */
+  adopt?: FlakeConfiguration<"home">;
 } & (
   | {
       /** The machine the user lives on: its SSH access, system and signing key are reused. */
@@ -109,7 +113,7 @@ type HomeOptions = {
  * machine with Nix (`ssh`, or this machine when omitted).
  */
 export const Home = (id: string, options: HomeOptions) => {
-  const { user, homeDirectory, configuration, config } = options;
+  const { user, homeDirectory, configuration, config, adopt } = options;
   const packages = options.packages?.map((p) => (typeof p === "string" ? pkg(p) : p));
   if ("on" in options) {
     const machine = options.on.Props;
@@ -118,6 +122,7 @@ export const Home = (id: string, options: HomeOptions) => {
       homeDirectory,
       configuration,
       config,
+      adopt,
       packages,
       system: machine.system ?? localSystem(),
       ssh: machine.ssh && { ...machine.ssh, user },
@@ -132,6 +137,7 @@ export const Home = (id: string, options: HomeOptions) => {
     homeDirectory,
     configuration,
     config,
+    adopt,
     packages,
     system: options.system ?? localSystem(),
     ssh: options.ssh && { ...options.ssh, user },
@@ -157,6 +163,9 @@ const currentGeneration = (t: Target, props: HomeProps) =>
 
 const evaluateHome = (dir: string, props: HomeProps, bound: Module[]) => {
   const modules = [...inlineModules(props.config, props.packages, ["home", "packages"]), ...bound];
+  if (props.adopt) {
+    return evaluate(dir, "adopt.nix", { configuration: `(${props.adopt.__nix})`, kind: nixString("home") }, modules, secretsDir(props));
+  }
   return evaluate(
     dir,
     "home.nix",
@@ -208,6 +217,10 @@ const converge = (
     }
     return { drvPath, generation };
   });
+
+/** The derivation a home's props evaluate to, without building anything. */
+export const homeDrvPath = (id: string, props: HomeProps) =>
+  evaluateHome(path.join(ROOT, ".alchemix", "plan", id), props, []);
 
 export const HomeProvider = () =>
   Provider.succeed(HomeResource, {

@@ -37,8 +37,8 @@ test("frostbit's host composition in TypeScript builds exactly the flake's frost
   expect(ours).toBe(flakeFrostbit());
 }, 600_000);
 
-test("with locale, steam, chrome and utility-apps rewritten in TypeScript, still the same system", async () => {
-  expect(Object.keys(ported).sort()).toEqual(["chrome", "locale", "steam", "utility-apps"]);
+test("with all of its features in TypeScript (pnpm import), still the same system", async () => {
+  expect(Object.values(ported).filter((p) => p.nixos || p.homeManager)).toHaveLength(Object.keys(ported).length);
   const ours = await Effect.runPromise(machineDrvPath("frostbit-ported", frostbit(ported)));
   expect(ours).toBe(flakeFrostbit());
 }, 600_000);

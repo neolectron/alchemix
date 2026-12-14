@@ -2,13 +2,15 @@ import * as Layer from "effect/Layer";
 import { HomeProvider } from "./Home.ts";
 import { MachineProvider } from "./Machine.ts";
 
-export { Home, type HomeAttributes, type HomeProps, HomeResource } from "./Home.ts";
+export { Home, type HomeAttributes, type HomeProps, HomeResource, homeDrvPath } from "./Home.ts";
 export * from "./Machine.ts";
 export * from "./modules.ts";
 export * from "./Services.ts";
 export {
   flakes,
   flakeInput,
+  flakeConfiguration,
+  type FlakeConfiguration,
   flakeModules,
   homeModule,
   nixosModule,

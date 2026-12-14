@@ -1,7 +1,16 @@
 {
   "zerofetch": "github:peachey2k2/0fetch",
   "nixfiles": "github:neolectron/nixfiles",
-  "nixfiles-nixpkgs": { "follows": "nixfiles/nixpkgs" },
-  "home-manager": { "follows": "nixfiles/home-manager" },
-  "nix-index-database": { "follows": "nixfiles/nix-index-database" }
+  "nixfiles-nixpkgs": {
+    "follows": "nixfiles/nixpkgs"
+  },
+  "home-manager": {
+    "follows": "nixfiles/home-manager"
+  },
+  "nix-index-database": {
+    "follows": "nixfiles/nix-index-database"
+  },
+  "vincent": "git+https://github.com/Vincent-HD/.nixfiles?lfs=1",
+  "astahmer": "github:astahmer/nixfiles",
+  "christopher": "github:Christopher2K/nix-config"
 }

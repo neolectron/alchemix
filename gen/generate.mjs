@@ -179,6 +179,7 @@ const genFlakes = () => {
   let flakesT = `/** Packages each flake input exports. */\nexport interface Flakes {\n`;
   let modulesT = `/** NixOS and home-manager modules each flake input exports. */\nexport interface FlakeModules {\n`;
   let inputsT = `/** The flake inputs themselves. */\nexport type FlakeName = `;
+  let configsT = `/** Whole configurations each flake defines (adopt them with Nix.Machine / Nix.Home). */\nexport interface FlakeConfigurations {\n`;
   for (const name of Object.keys(lock)) {
     const info = JSON.parse(
       sh("nix-instantiate", [...flags, "--eval", "--strict", "--json", "gen/flake-info.nix", "--arg", "flake", flakeExpr(lock, name)]),
@@ -187,9 +188,11 @@ const genFlakes = () => {
     flakesT += `  readonly ${key(name)}: { ${info.packages.map((p) => `readonly ${key(p)}: Package;`).join(" ")} };\n`;
     const mods = (cls, list) => `{ ${[...new Set(list)].map((m) => `readonly ${key(m)}: FlakeModule<"${cls}">;`).join(" ")} }`;
     modulesT += `  readonly ${key(name)}: { readonly nixos: ${mods("nixos", info.nixos)}; readonly homeManager: ${mods("homeManager", info.homeManager)} };\n`;
+    const cfgs = (list) => `{ ${list.map((c) => `readonly ${key(c)}: true;`).join(" ")} }`;
+    configsT += `  readonly ${key(name)}: { readonly nixos: ${cfgs(info.nixosConfigurations)}; readonly darwin: ${cfgs(info.darwinConfigurations)}; readonly home: ${cfgs(info.homeConfigurations)} };\n`;
   }
   inputsT += Object.keys(lock).map((n) => JSON.stringify(n)).join(" | ") + ";\n";
-  s += flakesT + "}\n\n" + modulesT + "}\n\n" + inputsT;
+  s += flakesT + "}\n\n" + modulesT + "}\n\n" + configsT + "}\n\n" + inputsT;
   fs.writeFileSync(path.join(OUT, "flakes.ts"), s);
   fs.writeFileSync(lockPath, JSON.stringify(lock, null, 2) + "\n");
   console.error(`flakes.ts: ${Object.keys(lock).length} flakes`);

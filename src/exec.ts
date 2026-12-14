@@ -7,6 +7,18 @@ export class NixError extends Data.TaggedError("NixError")<{
   readonly command: string;
 }> {}
 
+/**
+ * Every `error:` line (the cause, e.g. `Cannot build …`, can sit far above a
+ * long build log), then the last lines of stderr.
+ */
+const summarize = (command: string, code: number | null, stderr: string) => {
+  const lines = stderr.trim().split("\n");
+  const errors = lines.filter((l) => /^\s*error:/.test(l)).map((l) => l.trim());
+  const tail = lines.slice(-15);
+  const head = errors.filter((e) => !tail.some((t) => t.trim() === e));
+  return `${command} exited with ${code}: ${[...head, ...tail].join("\n")}`;
+};
+
 /** Runs a command, feeding `input` on stdin, and returns its stdout. */
 export const run = (
   command: string,
@@ -31,7 +43,7 @@ export const run = (
           ? Effect.succeed(stdout)
           : Effect.fail(
               new NixError({
-                message: `${command} exited with ${code}: ${stderr.trim().split("\n").slice(-15).join("\n")}`,
+                message: summarize(command, code, stderr),
                 command: [command, ...args].join(" "),
               }),
             ),

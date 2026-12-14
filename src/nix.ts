@@ -10,12 +10,18 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import type { Output } from "alchemy/Output";
 import * as Redacted from "effect/Redacted";
-import type { FlakeModules, FlakeName, Flakes } from "../generated/flakes.ts";
+import type { FlakeConfigurations, FlakeModules, FlakeName, Flakes } from "../generated/flakes.ts";
 import type { PackageName, Pkgs } from "../generated/packages.ts";
 
 /** A Nix expression, rendered verbatim (in parentheses). */
 export interface NixExpr {
   readonly __nix: string;
+  /**
+   * Names the expression refers to, bound once at the top of the rendered
+   * module (`let <name> = <expr>; in`), e.g. a flake-parts scope shared by
+   * many features.
+   */
+  readonly __bind?: Readonly<Record<string, string>>;
 }
 /** A function applied to rendered arguments: `lib.mkForce <v>`. */
 export interface NixApply {
@@ -45,6 +51,12 @@ export const mkBefore = <T>(v: T) => apply("lib.mkBefore", v);
 export const mkAfter = <T>(v: T) => apply("lib.mkAfter", v);
 export const mkOrder = <T>(priority: number, v: T) => apply("lib.mkOrder", priority, v);
 export const mkMerge = (vs: ReadonlyArray<unknown>) => apply("lib.mkMerge", vs);
+export const mkIf = <T>(cond: unknown, v: T) => apply("lib.mkIf", cond, v);
+export const mkOverride = <T>(priority: number, v: T) => apply("lib.mkOverride", priority, v);
+
+const DYN = "\u0000nix:";
+/** An attribute name computed in Nix: `{ [dyn("username")]: { … } }` renders `${username} = …`. */
+export const dyn = (expr: string) => `${DYN}${expr}`;
 /** `lib.getExe pkg`: the path of a package's main program, as a string. */
 export const getExe = (pkg: Package): NixApply => apply("lib.getExe", pkg);
 /** `"…${getExe(pkgs.x)}…"`: a string with Nix values interpolated. */
@@ -140,6 +152,31 @@ export const flakeModules: FlakeModules = Object.fromEntries(
   }),
 ) as unknown as FlakeModules;
 
+export type ConfigurationKind = "nixos" | "darwin" | "home";
+/** A whole configuration a flake defines, to adopt as a Nix.Machine / Nix.Home. */
+export interface FlakeConfiguration<K extends ConfigurationKind = ConfigurationKind> extends NixExpr {
+  readonly __configKind: K;
+}
+
+const configAttr = { nixos: "nixosConfigurations", darwin: "darwinConfigurations", home: "homeConfigurations" } as const;
+
+/**
+ * `flakeConfiguration("vincent", "darwin", "vincent-macbook-pro")`: the flake's
+ * `darwinConfigurations."vincent-macbook-pro"`, at its locked revision. Names
+ * are typed from what the flake defines.
+ */
+export const flakeConfiguration = <
+  F extends keyof FlakeConfigurations,
+  K extends ConfigurationKind,
+>(
+  flake: F,
+  kind: K,
+  name: Extract<keyof FlakeConfigurations[F][K], string>,
+): FlakeConfiguration<K> => ({
+  __nix: `${flakeRoot(flake)}.${configAttr[kind]}.${JSON.stringify(name)}`,
+  __configKind: kind,
+});
+
 /** A flake input itself: `flakeInput("nixfiles-nixpkgs")`. */
 export const flakeInput = (name: FlakeName): FlakeInput => ({ __nix: flakeRoot(name), __flake: true });
 
@@ -151,6 +188,8 @@ const isNixApply = (v: unknown): v is NixApply =>
 const str = (s: string) =>
   `"${s.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\$\{/g, "\\${").replace(/\n/g, "\\n").replace(/\r/g, "\\r").replace(/\t/g, "\\t")}"`;
 
+let binds: Map<string, string> | undefined;
+
 /** Renders a value (already free of secrets and Outputs) as a Nix expression. */
 export const render = (v: unknown, indent = ""): string => {
   if (v === null || v === undefined) return "null";
@@ -158,7 +197,10 @@ export const render = (v: unknown, indent = ""): string => {
   if (typeof v === "number") return Number.isInteger(v) ? String(v) : String(v).includes(".") ? String(v) : `${v}.0`;
   if (typeof v === "string") return str(v);
   if (Redacted.isRedacted(v)) throw new Error("secrets must be split out before rendering");
-  if (isNixExpr(v)) return `(${v.__nix})`;
+  if (isNixExpr(v)) {
+    if (v.__bind) for (const [k, x] of Object.entries(v.__bind)) binds?.set(k, x);
+    return `(${v.__nix})`;
+  }
   if (isNixApply(v)) {
     if (v.__nixApply === "__interpolate") {
       const [parts, ...vals] = v.args as [string[], ...unknown[]];
@@ -174,14 +216,35 @@ export const render = (v: unknown, indent = ""): string => {
   if (typeof v === "object") {
     const entries = Object.entries(v).filter(([, x]) => x !== undefined);
     if (entries.length === 0) return "{ }";
-    return `{\n${entries.map(([k, x]) => `${inner}${ident(k) ? k : str(k)} = ${render(x, inner)};`).join("\n")}\n${indent}}`;
+    const name = (k: string) => (k.startsWith(DYN) ? `\${${k.slice(DYN.length)}}` : ident(k) ? k : str(k));
+    return `{\n${entries.map(([k, x]) => `${inner}${name(k)} = ${render(x, inner)};`).join("\n")}\n${indent}}`;
   }
   throw new Error(`cannot render ${typeof v} as Nix`);
 };
 
 /** A NixOS / nix-darwin / home-manager module setting `config`. */
-export const renderModule = (config: unknown, imports: ReadonlyArray<unknown> = []) =>
-  `# Generated by alchemix from a TypeScript config.\n{ config, lib, pkgs, ... }:\n{\n  imports = ${render(imports, "  ")};\n  config = ${render(config, "  ")};\n}\n`;
+export const renderModule = (config: unknown, imports: ReadonlyArray<unknown> = []) => {
+  binds = new Map();
+  try {
+    const body = `{\n  imports = ${render(imports, "  ")};\n  config = ${render(config, "  ")};\n}`;
+    const lets = [...binds].map(([k, x]) => `  ${k} = ${x};\n`).join("");
+    return `# Generated by alchemix from a TypeScript config.\n${lets ? `let\n${lets}in\n` : ""}{ config, lib, pkgs, ... }:\n${body}\n`;
+  } finally {
+    binds = undefined;
+  }
+};
+
+/** Renders standalone Nix for a value, with its bindings (`let … in <value>`). */
+export const renderExpr = (v: unknown) => {
+  binds = new Map();
+  try {
+    const body = render(v);
+    const lets = [...binds].map(([k, x]) => `  ${k} = ${x};\n`).join("");
+    return lets ? `let\n${lets}in\n${body}\n` : `${body}\n`;
+  } finally {
+    binds = undefined;
+  }
+};
 
 // ------------------------------------------------------------- derivations
 // Custom packages written in TypeScript (attribute names after typenix's
@@ -268,3 +331,80 @@ export const nixosModule = (name: string, config: import("../generated/nixos.ts"
 /** A home-manager module written in TypeScript (see {@link nixosModule}). */
 export const homeModule = (name: string, config: import("../generated/home.ts").HomeConfig): FlakeModule<"homeManager"> =>
   inlineModule("homeManager", name, config);
+
+// ------------------------------------------------------------- imported features
+// What `pnpm import` generates: each `flake.modules.<class>.<name>` of a
+// flake-parts flake, as TypeScript. A feature is shaped exactly like
+// flake-parts makes it (module system order depends on that nesting), and
+// each definition keeps its file's scope: the file's own arguments (inputs,
+// flake-parts config…) and `let` bindings, then the module's own arguments.
+
+/** A flake-parts flake whose module scope features refer to. */
+export interface FlakePartsScope {
+  readonly flake: FlakeName;
+  /** Name the scope is bound to in rendered modules. */
+  readonly name: string;
+  readonly expr: string;
+}
+
+export const flakePartsScope = (flake: FlakeName): FlakePartsScope => {
+  const e = lock[flake];
+  if (!e?.url) throw new Error(`flake-parts scope needs a locked flake, not ${flake}`);
+  const name = `__fp_${flake.replace(/[^A-Za-z0-9_]/g, "_")}`;
+  const file = path.resolve(import.meta.dirname, "..", "import", "flake-parts.nix");
+  return { flake, name, expr: `(import ${JSON.stringify(file)} { url = ${JSON.stringify(e.url)}; }).args` };
+};
+
+/** `let` bindings: [name, value] pairs, or verbatim Nix when they can't be split. */
+type Lets = ReadonlyArray<readonly [string, unknown]> | string;
+
+/** One definition of a feature, from one file. */
+export interface FeatureDef<Body = unknown> {
+  /** The file it comes from, relative to the flake. */
+  file: string;
+  /** The file's own function: `{ config, inputs, ... }` and its `let`s. */
+  outer?: { formals: string; let?: Lets };
+  /** The module's arguments (`{ config, lib, pkgs, ... }`), when it is a function. */
+  formals?: string;
+  let?: Lets;
+  /** What the module returns: usually its config, typed. */
+  body: Body;
+}
+
+export const def = <Body>(d: FeatureDef<Body>) => d;
+
+const renderLets = (lets: Lets | undefined) =>
+  typeof lets === "string"
+    ? `let ${lets} in `
+    : lets?.length
+      ? `let ${lets.map(([k, v]) => `${k} = ${render(v)};`).join(" ")} in `
+      : "";
+
+/** The Nix value of one definition (the module flake-parts receives). */
+export const renderDef = (scope: FlakePartsScope, d: FeatureDef): NixExpr => {
+  const mod = `${d.formals ? `${d.formals}: ` : ""}${renderLets(d.let)}${render(d.body)}`;
+  const value = d.outer ? `((${d.outer.formals}: ${renderLets(d.outer.let)}${mod}) ${scope.name})` : `(${mod})`;
+  return { __nix: value, __bind: { [scope.name]: scope.expr } };
+};
+
+/**
+ * A feature (`flake.modules.<cls>.<name>`) from its definitions, nested like
+ * flake-parts' deferredModule: `{ _class; _file; imports = [ { imports =
+ * [ { _file; imports = [ def ]; } … ]; } ]; }`.
+ */
+export const feature = <C extends "nixos" | "homeManager" | "darwin">(
+  scope: FlakePartsScope,
+  cls: C,
+  name: string,
+  defs: ReadonlyArray<FeatureDef>,
+): FlakeModule<C extends "darwin" ? never : C> & { readonly defs: ReadonlyArray<FeatureDef> } => {
+  const via = `flake.modules.${cls}.${name}`;
+  const inner = defs
+    .map((d) => `{ _file = ${str(`${d.file}, via option ${via}`)}; imports = [ ${renderDef(scope, d).__nix} ]; }`)
+    .join(" ");
+  return {
+    __nix: `{ _class = ${str(cls)}; _file = ${str(`alchemix#modules.${cls}.${name}`)}; imports = [ { imports = [ ${inner} ]; } ]; }`,
+    __bind: { [scope.name]: scope.expr },
+    defs,
+  } as never;
+};

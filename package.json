@@ -16,7 +16,8 @@
     "drift": "NODE_OPTIONS='--import ./src/register.mjs' alchemy drift",
     "test": "vitest run test/types.test.ts",
     "test:darwin": "vitest run test/darwin.test.ts",
-    "gen": "node --max-old-space-size=8000 gen/generate.mjs"
+    "gen": "node --max-old-space-size=8000 gen/generate.mjs",
+    "import": "node import/importer.ts"
   },
   "dependencies": {
     "@effect/platform-node": "~4.2.1",

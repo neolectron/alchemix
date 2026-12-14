@@ -7,7 +7,7 @@ import type { DarwinConfig } from "../generated/darwin.ts";
 import type { NixosConfig } from "../generated/nixos.ts";
 import type { PackageName } from "../generated/packages.ts";
 import type { HomeConfig } from "../generated/home.ts";
-import { type FlakeInput, type FlakeModule, type NixExpr, type Package, pkg } from "./nix.ts";
+import { type FlakeConfiguration, type FlakeInput, type FlakeModule, type NixExpr, type Package, pkg } from "./nix.ts";
 import {
   evaluate,
   inlineModules,
@@ -39,6 +39,12 @@ export interface MachineProps {
    * contributed modules`, and destroying returns the machine to it.
    */
   configuration?: string;
+  /**
+   * A configuration a flake already defines (`flakeConfiguration(...)`),
+   * deployed as it is; `config`, `packages`, `imports` and bound services are
+   * added on top with `extendModules`. Replaces `configuration`.
+   */
+  adopt?: FlakeConfiguration<"nixos" | "darwin">;
   /**
    * The machine's platform. A `*-darwin` system is a Mac managed by
    * nix-darwin; anything else runs NixOS.
@@ -115,7 +121,8 @@ export const Machine = Resource<Machine>("Nix.Machine");
 
 const SECRETS_DIR = "/var/lib/alchemix/secrets";
 
-const systemOf = (props: MachineProps) => props.system ?? localSystem();
+const systemOf = (props: MachineProps): System =>
+  props.system ?? (props.adopt?.__configKind === "darwin" ? "aarch64-darwin" : props.adopt ? "x86_64-linux" : localSystem());
 
 /** The store path of the system the machine runs right now ("" if none). */
 export const currentSystem = (t: Target) =>
@@ -141,6 +148,15 @@ const ownModules = (props: MachineProps) => {
 const evaluateMachine = (dir: string, props: MachineProps, bound: Module[]) => {
   const system = systemOf(props);
   const modules = [...ownModules(props), ...bound];
+  if (props.adopt) {
+    return evaluate(
+      dir,
+      "adopt.nix",
+      { configuration: `(${props.adopt.__nix})`, kind: nixString(props.adopt.__configKind) },
+      modules,
+      SECRETS_DIR,
+    );
+  }
   return evaluate(
     dir,
     isDarwin(system) ? "darwin.nix" : "nixos.nix",
