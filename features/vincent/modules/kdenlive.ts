@@ -13,7 +13,7 @@ export default lam(
             })),
           },
           homeManager: {
-            kdenlive: module.homeManager({ formals: ["lib", "pkgs"], ellipsis: true }, ({ pkgs }) =>
+            kdenlive: module.home({ formals: ["lib", "pkgs"], ellipsis: true }, ({ pkgs }) =>
               mkIf(v.pkgs.stdenv.hostPlatform.isLinux, {
                 home: { packages: [v.pkgs.kdePackages.kdenlive] },
                 xdg: {

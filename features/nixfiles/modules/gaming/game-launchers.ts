@@ -7,7 +7,7 @@ export default lam(
     flake: {
       modules: {
         homeManager: {
-          "game-launchers": module.homeManager({ formals: ["pkgs"], ellipsis: true }, ({ pkgs }) => ({
+          "game-launchers": module.home({ formals: ["pkgs"], ellipsis: true }, ({ pkgs }) => ({
             home: {
               packages: [
                 pkgs["protonup-qt"],

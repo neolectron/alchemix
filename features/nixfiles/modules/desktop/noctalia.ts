@@ -7,7 +7,7 @@ export default lam(
     flake: {
       modules: {
         homeManager: {
-          noctalia: module.homeManager(
+          noctalia: module.home(
             { formals: ["config", "lib", "pkgs"], ellipsis: true },
             ({ config, pkgs }) => ({
               home: { packages: [pkgs.fastfetch] },

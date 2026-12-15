@@ -25,7 +25,7 @@ export default lam(
       flake: {
         modules: {
           homeManager: {
-            tokitoki: module.homeManager(
+            tokitoki: module.home(
               { formals: ["config", "lib", "pkgs"], ellipsis: true },
               ({ config, pkgs }) =>
                 letIn(

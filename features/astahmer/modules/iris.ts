@@ -8,7 +8,7 @@ export default lam(
       flake: {
         modules: {
           homeManager: {
-            iris: module.homeManager({ formals: ["lib", "pkgs"], ellipsis: true }, ({ pkgs }) =>
+            iris: module.home({ formals: ["lib", "pkgs"], ellipsis: true }, ({ pkgs }) =>
               letIn(
                 [
                   [

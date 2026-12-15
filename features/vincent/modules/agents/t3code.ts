@@ -22,7 +22,7 @@ export default lam(
       flake: {
         modules: {
           homeManager: {
-            agentT3Code: module.homeManager(
+            agentT3Code: module.home(
               { formals: ["config", "lib", "pkgs"], ellipsis: true },
               ({ config, pkgs }) =>
                 letIn(

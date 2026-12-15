@@ -11,7 +11,7 @@ export default lam(
       flake: {
         modules: {
           homeManager: {
-            spotifast: module.homeManager({ formals: ["pkgs"], ellipsis: true }, ({ pkgs }) => ({
+            spotifast: module.home({ formals: ["pkgs"], ellipsis: true }, ({ pkgs }) => ({
               home: { packages: [pkgs.spotifast] },
             })),
           },

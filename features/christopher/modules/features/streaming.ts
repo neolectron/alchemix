@@ -7,7 +7,7 @@ export default lam(
     flake: {
       modules: {
         darwin: {
-          streaming: module.darwin({
+          streaming: module.darwin(() => ({
             homebrew: {
               casks: [
                 "elgato-capture-device-utility",
@@ -17,8 +17,8 @@ export default lam(
                 "obs",
               ],
             },
-          }),
-          "streaming-cookunity": module.darwin({ homebrew: { casks: ["screen-studio"] } }),
+          })),
+          "streaming-cookunity": module.darwin(() => ({ homebrew: { casks: ["screen-studio"] } })),
         },
         homeManager: {
           streaming: call(v.helpers.mkHybrid, {
@@ -43,7 +43,7 @@ export default lam(
           }),
         },
         nixos: {
-          streaming: module.nixos({
+          streaming: module.nixos(() => ({
             networking: {
               firewall: { allowedTCPPorts: [7000, 7001, 7100], allowedUDPPorts: [6000, 6001, 7011] },
             },
@@ -60,7 +60,7 @@ export default lam(
                 },
               },
             },
-          }),
+          })),
         },
       },
     },

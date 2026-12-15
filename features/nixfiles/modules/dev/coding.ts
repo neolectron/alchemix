@@ -20,88 +20,79 @@ export default lam(
     flake: {
       modules: {
         homeManager: {
-          coding: module.homeManager(
-            { formals: ["config", "lib", "pkgs"], ellipsis: true },
-            ({ config, pkgs }) => ({
-              home: {
-                packages: withScope(
-                  pkgs,
-                  op(
-                    [
-                      v.curl,
-                      v.jq,
-                      v.ripgrep,
-                      v.fd,
-                      v.htop,
-                      v["btop-rocm"],
-                      v.uv,
-                      v.gh,
-                      pkgs.cloudflared,
-                      v.jujutsu,
-                      v.nixfmt,
-                      v.nixd,
-                      call(
-                        v.vscode.fhsWithPackages,
-                        lam("vscodePackages", [v.vscodePackages.stdenv.cc.cc.lib]),
-                      ),
-                      v.nodejs_24,
-                      v.devenv,
-                    ],
-                    "++",
-                    [
-                      sel(
-                        v.inputs,
-                        "self",
-                        "packages",
-                        nix`${v.pkgs.stdenv.hostPlatform.system}`,
-                        "node-global-packages",
-                      ),
-                      sel(
-                        v.inputs,
-                        "self",
-                        "packages",
-                        nix`${v.pkgs.stdenv.hostPlatform.system}`,
-                        "codeburn",
-                      ),
-                      sel(v.inputs, "self", "packages", nix`${v.pkgs.stdenv.hostPlatform.system}`, "vtask"),
-                    ],
-                  ),
+          coding: module.home({ formals: ["config", "lib", "pkgs"], ellipsis: true }, ({ config, pkgs }) => ({
+            home: {
+              packages: withScope(
+                pkgs,
+                op(
+                  [
+                    v.curl,
+                    v.jq,
+                    v.ripgrep,
+                    v.fd,
+                    v.htop,
+                    v["btop-rocm"],
+                    v.uv,
+                    v.gh,
+                    pkgs.cloudflared,
+                    v.jujutsu,
+                    v.nixfmt,
+                    v.nixd,
+                    call(
+                      v.vscode.fhsWithPackages,
+                      lam("vscodePackages", [v.vscodePackages.stdenv.cc.cc.lib]),
+                    ),
+                    v.nodejs_24,
+                    v.devenv,
+                  ],
+                  "++",
+                  [
+                    sel(
+                      v.inputs,
+                      "self",
+                      "packages",
+                      nix`${v.pkgs.stdenv.hostPlatform.system}`,
+                      "node-global-packages",
+                    ),
+                    sel(v.inputs, "self", "packages", nix`${v.pkgs.stdenv.hostPlatform.system}`, "codeburn"),
+                    sel(v.inputs, "self", "packages", nix`${v.pkgs.stdenv.hostPlatform.system}`, "vtask"),
+                  ],
                 ),
+              ),
+            },
+            programs: {
+              direnv: {
+                enable: true,
+                enableBashIntegration: true,
+                enableZshIntegration: true,
+                "nix-direnv": { enable: true },
               },
-              programs: {
-                direnv: {
-                  enable: true,
-                  enableBashIntegration: true,
-                  enableZshIntegration: true,
-                  "nix-direnv": { enable: true },
-                },
-                git: {
-                  enable: true,
-                  settings: {
-                    core: { editor: mkDefault("nvim") },
-                    fetch: { prune: mkDefault(true) },
-                    help: { autocorrect: mkDefault("prompt") },
-                    init: { defaultBranch: mkDefault("main") },
-                    merge: { conflictstyle: mkDefault("zdiff3") },
-                    pull: { ff: mkDefault("only"), rebase: mkDefault(true) },
-                    push: { autoSetupRemote: mkDefault(true), default: mkDefault("simple") },
-                    rebase: { autoStash: mkDefault(true) },
-                    rerere: { enabled: mkDefault(true) },
-                    user: {
-                      email: mkDefault("jhon-doe@users.noreply.github.com"),
-                      name: mkDefault(config.home.username),
-                    },
+              git: {
+                enable: true,
+                settings: {
+                  core: { editor: mkDefault("nvim") },
+                  fetch: { prune: mkDefault(true) },
+                  help: { autocorrect: mkDefault("prompt") },
+                  init: { defaultBranch: mkDefault("main") },
+                  merge: { conflictstyle: mkDefault("zdiff3") },
+                  pull: { ff: mkDefault("only"), rebase: mkDefault(true) },
+                  push: { autoSetupRemote: mkDefault(true), default: mkDefault("simple") },
+                  rebase: { autoStash: mkDefault(true) },
+                  rerere: { enabled: mkDefault(true) },
+                  user: {
+                    email: mkDefault("jhon-doe@users.noreply.github.com"),
+                    name: mkDefault(config.home.username),
                   },
                 },
               },
-              xdg: {
-                mimeApps: {
-                  defaultApplications: { "x-scheme-handler/vscode": ["code-url-handler.desktop"] },
-                  enable: true,
-                },
+            },
+            xdg: {
+              mimeApps: {
+                defaultApplications: { "x-scheme-handler/vscode": ["code-url-handler.desktop"] },
+                enable: true,
               },
-            }),
-          ),
+            },
+          })),
         },
         nixos: {
           coding: module.nixos({ formals: ["lib"], ellipsis: true }, () => ({

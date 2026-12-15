@@ -6,7 +6,7 @@ export default lam(
   letIn([["helpers", v.config.flake.helpers]], {
     flake: {
       modules: {
-        darwin: { theme: module.darwin({ imports: [v.inputs.stylix.darwinModules.stylix] }) },
+        darwin: { theme: module.darwin(() => ({ imports: [v.inputs.stylix.darwinModules.stylix] })) },
         homeManager: {
           theme: call(v.helpers.mkHybrid, {
             common: lam(
@@ -59,7 +59,7 @@ export default lam(
             ),
           }),
         },
-        nixos: { theme: module.nixos({ imports: [v.inputs.stylix.nixosModules.stylix] }) },
+        nixos: { theme: module.nixos(() => ({ imports: [v.inputs.stylix.nixosModules.stylix] })) },
       },
     },
   }),

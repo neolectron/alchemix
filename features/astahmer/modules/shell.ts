@@ -32,59 +32,57 @@ export default lam(
         flake: {
           modules: {
             homeManager: {
-              shell: module.homeManager(
-                { formals: ["config", "lib", "pkgs"], ellipsis: true },
-                ({ config, pkgs }) =>
-                  letIn(
+              shell: module.home({ formals: ["config", "lib", "pkgs"], ellipsis: true }, ({ config, pkgs }) =>
+                letIn(
+                  [
+                    ["activationLib", call(v.import, path("../lib/activation.nix"), { pkgs: inherited })],
                     [
-                      ["activationLib", call(v.import, path("../lib/activation.nix"), { pkgs: inherited })],
-                      [
-                        "bootstrap",
-                        {
-                          astOutlineVersion: "1.8.2",
-                          executorVersion: "1.6.10",
-                          skepsisRevision: "cf699d2593e270fb8767daffcd9c46c8ce539f15",
-                          skepsisUrl: "https://github.com/oxidecomputer/skepsis.git",
-                        },
-                      ],
-                      [
-                        "bootstrapTools",
-                        op(["pi", "ast-outline"], "++", call(v.lib.optional, v.executorEnabled, "executor")),
-                      ],
-                      [
-                        "executorBootstrap",
-                        call(
-                          v.lib.optionalString,
-                          v.executorEnabled,
-                          nix`if ! command -v executor >/dev/null 2>&1 || [ "$(executor --version 2>/dev/null || true)" != "v${v.bootstrap.executorVersion}" ]; then
+                      "bootstrap",
+                      {
+                        astOutlineVersion: "1.8.2",
+                        executorVersion: "1.6.10",
+                        skepsisRevision: "cf699d2593e270fb8767daffcd9c46c8ce539f15",
+                        skepsisUrl: "https://github.com/oxidecomputer/skepsis.git",
+                      },
+                    ],
+                    [
+                      "bootstrapTools",
+                      op(["pi", "ast-outline"], "++", call(v.lib.optional, v.executorEnabled, "executor")),
+                    ],
+                    [
+                      "executorBootstrap",
+                      call(
+                        v.lib.optionalString,
+                        v.executorEnabled,
+                        nix`if ! command -v executor >/dev/null 2>&1 || [ "$(executor --version 2>/dev/null || true)" != "v${v.bootstrap.executorVersion}" ]; then
   pnpm remove -g executor >/dev/null 2>&1 || true
   pnpm add -g "executor@${v.bootstrap.executorVersion}"
 fi
 `,
-                        ),
-                      ],
-                      [
-                        "executorSeedBootstrap",
-                        call(
-                          v.lib.optionalString,
-                          v.executorEnabled,
-                          'setup_file="$HOME/.executor/setup.ts"\nif [ -x "$setup_file" ] && command -v executor >/dev/null 2>&1; then\n  "$setup_file"\n  executor daemon restart --base-url http://localhost:4789 >/dev/null 2>&1 || true\nfi\n',
-                        ),
-                      ],
-                      [
-                        "jjPackage",
-                        ifElse(
-                          op(config.programs.jujutsu.package, "!=", null),
-                          config.programs.jujutsu.package,
-                          pkgs.jujutsu,
-                        ),
-                      ],
-                      [
-                        "jjPrompt",
-                        call(v.pkgs.writeShellApplication, {
-                          name: "jj-prompt",
-                          runtimeInputs: [v.jjPackage, pkgs["jj-starship"]],
-                          text: nix`set -euo pipefail
+                      ),
+                    ],
+                    [
+                      "executorSeedBootstrap",
+                      call(
+                        v.lib.optionalString,
+                        v.executorEnabled,
+                        'setup_file="$HOME/.executor/setup.ts"\nif [ -x "$setup_file" ] && command -v executor >/dev/null 2>&1; then\n  "$setup_file"\n  executor daemon restart --base-url http://localhost:4789 >/dev/null 2>&1 || true\nfi\n',
+                      ),
+                    ],
+                    [
+                      "jjPackage",
+                      ifElse(
+                        op(config.programs.jujutsu.package, "!=", null),
+                        config.programs.jujutsu.package,
+                        pkgs.jujutsu,
+                      ),
+                    ],
+                    [
+                      "jjPrompt",
+                      call(v.pkgs.writeShellApplication, {
+                        name: "jj-prompt",
+                        runtimeInputs: [v.jjPackage, pkgs["jj-starship"]],
+                        text: nix`set -euo pipefail
 
 jj_cmd="${getExe(v.jjPackage)}"
 jj_starship="${getExe(pkgs["jj-starship"])}"
@@ -168,14 +166,14 @@ printf '%s · %s\\n' \\
   "$jj_label" \\
   "$diff_summary"
 `,
-                        }),
-                      ],
-                      [
-                        "jjPromptCached",
-                        call(v.pkgs.writeShellApplication, {
-                          name: "jj-prompt-cached",
-                          runtimeInputs: [v.jjPrompt, pkgs.coreutils],
-                          text: nix`cache_dir="\${XDG_CACHE_HOME:-$HOME/.cache}/jj-prompt"
+                      }),
+                    ],
+                    [
+                      "jjPromptCached",
+                      call(v.pkgs.writeShellApplication, {
+                        name: "jj-prompt-cached",
+                        runtimeInputs: [v.jjPrompt, pkgs.coreutils],
+                        text: nix`cache_dir="\${XDG_CACHE_HOME:-$HOME/.cache}/jj-prompt"
 mkdir -p "$cache_dir"
 cache="$cache_dir/prompt"
 ts="$cache_dir/ts"
@@ -192,31 +190,31 @@ printf '%s\\n' "$out" > "$cache"
 printf '%s\\n' "$now" > "$ts"
 printf '%s\\n' "$out"
 `,
-                        }),
-                      ],
-                      [
-                        "nixPathSetup",
-                        nix`export PATH="${call(v.lib.concatStringsSep, ":", v.nixProfileBins)}:${config.home.homeDirectory}/.local/bin:$PATH"
+                      }),
+                    ],
+                    [
+                      "nixPathSetup",
+                      nix`export PATH="${call(v.lib.concatStringsSep, ":", v.nixProfileBins)}:${config.home.homeDirectory}/.local/bin:$PATH"
 `,
-                      ],
-                      [
-                        "nixProfileBins",
-                        [nix`${config.home.profileDirectory}/bin`, "/nix/var/nix/profiles/default/bin"],
-                      ],
-                      [
-                        "nixfilesAbsoluteWorktrees",
-                        call(v.pkgs.writeShellApplication, {
-                          name: "nixfiles-absolute-worktrees",
-                          runtimeInputs: [pkgs.git],
-                          text: call(v.builtins.readFile, source("scripts/absolute-worktrees.sh")),
-                        }),
-                      ],
-                      [
-                        "nixfilesBootstrap",
-                        call(v.pkgs.writeShellApplication, {
-                          name: "nixfiles-bootstrap",
-                          runtimeInputs: [pkgs.coreutils, pkgs.git, pkgs.nodejs_24, v.pnpm, pkgs.uv],
-                          text: nix`set -euo pipefail
+                    ],
+                    [
+                      "nixProfileBins",
+                      [nix`${config.home.profileDirectory}/bin`, "/nix/var/nix/profiles/default/bin"],
+                    ],
+                    [
+                      "nixfilesAbsoluteWorktrees",
+                      call(v.pkgs.writeShellApplication, {
+                        name: "nixfiles-absolute-worktrees",
+                        runtimeInputs: [pkgs.git],
+                        text: call(v.builtins.readFile, source("scripts/absolute-worktrees.sh")),
+                      }),
+                    ],
+                    [
+                      "nixfilesBootstrap",
+                      call(v.pkgs.writeShellApplication, {
+                        name: "nixfiles-bootstrap",
+                        runtimeInputs: [pkgs.coreutils, pkgs.git, pkgs.nodejs_24, v.pnpm, pkgs.uv],
+                        text: nix`set -euo pipefail
 
 pnpm_home="\${PNPM_HOME:-$HOME/.local/share/pnpm}"
 export PNPM_HOME="$pnpm_home"
@@ -264,100 +262,94 @@ ${v.executorSeedBootstrap}
 
 echo "nixfiles bootstrap complete"
 `,
-                        }),
-                      ],
-                      [
-                        "nixfilesCheck",
-                        call(v.pkgs.writeShellApplication, {
-                          name: "nixfiles-check",
-                          runtimeEnv: { EMILINT_SOURCE: v.inputs.emilint },
-                          runtimeInputs: [
-                            pkgs["ast-grep"],
-                            pkgs.deadnix,
-                            pkgs.git,
-                            pkgs.nix,
-                            pkgs.nixfmt,
-                            pkgs.oxlint,
-                            v.nixfilesAbsoluteWorktrees,
-                          ],
-                          text: call(v.builtins.readFile, source("scripts/check.sh")),
-                        }),
-                      ],
-                      [
-                        "nixfilesConfigureNixCache",
-                        sel(
-                          v.inputs,
-                          "self",
-                          "packages",
-                          nix`${v.pkgs.stdenv.hostPlatform.system}`,
-                          "configure-nix-cache",
-                        ),
-                      ],
-                      [
-                        "nixfilesDoctor",
-                        call(v.pkgs.writeShellApplication, {
-                          name: "nixfiles-doctor",
-                          runtimeInputs: [pkgs.bun],
-                          text: nix`exec ${pkgs.bun}/bin/bun ${source("scripts/doctor.mts")} "$@"
+                      }),
+                    ],
+                    [
+                      "nixfilesCheck",
+                      call(v.pkgs.writeShellApplication, {
+                        name: "nixfiles-check",
+                        runtimeEnv: { EMILINT_SOURCE: v.inputs.emilint },
+                        runtimeInputs: [
+                          pkgs["ast-grep"],
+                          pkgs.deadnix,
+                          pkgs.git,
+                          pkgs.nix,
+                          pkgs.nixfmt,
+                          pkgs.oxlint,
+                          v.nixfilesAbsoluteWorktrees,
+                        ],
+                        text: call(v.builtins.readFile, source("scripts/check.sh")),
+                      }),
+                    ],
+                    [
+                      "nixfilesConfigureNixCache",
+                      sel(
+                        v.inputs,
+                        "self",
+                        "packages",
+                        nix`${v.pkgs.stdenv.hostPlatform.system}`,
+                        "configure-nix-cache",
+                      ),
+                    ],
+                    [
+                      "nixfilesDoctor",
+                      call(v.pkgs.writeShellApplication, {
+                        name: "nixfiles-doctor",
+                        runtimeInputs: [pkgs.bun],
+                        text: nix`exec ${pkgs.bun}/bin/bun ${source("scripts/doctor.mts")} "$@"
 `,
-                        }),
-                      ],
-                      ["nixfilesFlakePath", nix`${config.xdg.configHome}/nixfiles`],
-                      [
-                        "nixfilesNh",
-                        call(v.pkgs.writeShellApplication, {
-                          name: "nh",
-                          runtimeInputs: [v.nixfilesAbsoluteWorktrees],
-                          text: nix`nixfiles-absolute-worktrees
+                      }),
+                    ],
+                    ["nixfilesFlakePath", nix`${config.xdg.configHome}/nixfiles`],
+                    [
+                      "nixfilesNh",
+                      call(v.pkgs.writeShellApplication, {
+                        name: "nh",
+                        runtimeInputs: [v.nixfilesAbsoluteWorktrees],
+                        text: nix`nixfiles-absolute-worktrees
 exec ${sel(v.inputs, "self", "packages", nix`${v.pkgs.stdenv.hostPlatform.system}`, "nh")}/bin/nh "$@"
 `,
-                        }),
-                      ],
-                      [
-                        "nixfilesUpdateAll",
-                        call(v.pkgs.writeShellApplication, {
-                          name: "nixfiles-update-all",
-                          runtimeInputs: [
-                            pkgs.nix,
-                            pkgs["nix-output-monitor"],
-                            v.nixfilesConfigureNixCache,
-                            v.nixfilesAbsoluteWorktrees,
-                            sel(
-                              v.inputs,
-                              "self",
-                              "packages",
-                              nix`${v.pkgs.stdenv.hostPlatform.system}`,
-                              "nh",
-                            ),
-                          ],
-                          text: call(v.builtins.readFile, source("scripts/update-all.sh")),
-                        }),
-                      ],
-                      [
-                        "pnpm",
-                        sel(v.inputs, "self", "packages", nix`${v.pkgs.stdenv.hostPlatform.system}`, "pnpm"),
-                      ],
-                      ["pnpmBin", nix`${v.pnpmHome}/bin`],
-                      ["pnpmHome", nix`${config.home.homeDirectory}/.local/share/pnpm`],
-                      ["pnpmNixBin", nix`${v.pnpm}/bin`],
+                      }),
                     ],
-                    {
-                      home: {
-                        activation: {
-                          ensureZshHistoryFile: call(
-                            v.lib.hm.dag.entryAfter,
-                            ["writeBoundary"],
-                            nix`mkdir -p "${config.xdg.configHome}/zsh"
+                    [
+                      "nixfilesUpdateAll",
+                      call(v.pkgs.writeShellApplication, {
+                        name: "nixfiles-update-all",
+                        runtimeInputs: [
+                          pkgs.nix,
+                          pkgs["nix-output-monitor"],
+                          v.nixfilesConfigureNixCache,
+                          v.nixfilesAbsoluteWorktrees,
+                          sel(v.inputs, "self", "packages", nix`${v.pkgs.stdenv.hostPlatform.system}`, "nh"),
+                        ],
+                        text: call(v.builtins.readFile, source("scripts/update-all.sh")),
+                      }),
+                    ],
+                    [
+                      "pnpm",
+                      sel(v.inputs, "self", "packages", nix`${v.pkgs.stdenv.hostPlatform.system}`, "pnpm"),
+                    ],
+                    ["pnpmBin", nix`${v.pnpmHome}/bin`],
+                    ["pnpmHome", nix`${config.home.homeDirectory}/.local/share/pnpm`],
+                    ["pnpmNixBin", nix`${v.pnpm}/bin`],
+                  ],
+                  {
+                    home: {
+                      activation: {
+                        ensureZshHistoryFile: call(
+                          v.lib.hm.dag.entryAfter,
+                          ["writeBoundary"],
+                          nix`mkdir -p "${config.xdg.configHome}/zsh"
 touch "${config.xdg.configHome}/zsh/.zsh_history"
 `,
-                          ),
-                          executorSeed: call(
-                            v.lib.hm.dag.entryAfter,
-                            ["writeBoundary"],
-                            nix`${call(
-                              v.lib.optionalString,
-                              v.executorEnabled,
-                              nix`  . ${v.activationLib}
+                        ),
+                        executorSeed: call(
+                          v.lib.hm.dag.entryAfter,
+                          ["writeBoundary"],
+                          nix`${call(
+                            v.lib.optionalString,
+                            v.executorEnabled,
+                            nix`  . ${v.activationLib}
   export PATH="${pkgs.nodejs_24}/bin:${v.pnpmNixBin}:${v.pnpmBin}:$PATH"
 
   setup_file="${config.home.homeDirectory}/.executor/setup.ts"
@@ -390,13 +382,13 @@ previous_setup_hash="$(${pkgs.coreutils}/bin/cat "$setup_hash_file" 2>/dev/null 
       executor daemon restart --base-url http://localhost:4789 >/dev/null 2>&1 || true
   fi
 `,
-                            )}
+                          )}
 `,
-                          ),
-                          removeStandaloneMise: call(
-                            v.lib.hm.dag.entryBefore,
-                            ["installPackages"],
-                            nix`${v.nixPathSetup}
+                        ),
+                        removeStandaloneMise: call(
+                          v.lib.hm.dag.entryBefore,
+                          ["installPackages"],
+                          nix`${v.nixPathSetup}
 to_remove="$(
   ${pkgs.coreutils}/bin/timeout --kill-after=2s 10s nix profile list --json 2>/dev/null \\
     | ${getExe(pkgs.jq)} -r '
@@ -416,11 +408,11 @@ if [ -n "$to_remove" ]; then
   done <<< "$to_remove"
 fi
 `,
-                          ),
-                          warnMissingBootstrapTools: call(
-                            v.lib.hm.dag.entryAfter,
-                            ["writeBoundary"],
-                            nix`${v.nixPathSetup}
+                        ),
+                        warnMissingBootstrapTools: call(
+                          v.lib.hm.dag.entryAfter,
+                          ["writeBoundary"],
+                          nix`${v.nixPathSetup}
 export PNPM_HOME="${v.pnpmHome}"
 export PATH="${v.pnpmNixBin}:${v.pnpmBin}:$PATH"
 missing_tools=""
@@ -433,21 +425,21 @@ if [ -n "$missing_tools" ]; then
   echo "warning: missing optional tools: $missing_tools; run nixfiles-bootstrap" >&2
 fi
 `,
-                          ),
-                          warnMissingNixfilesLink: call(
-                            v.lib.hm.dag.entryAfter,
-                            ["writeBoundary"],
-                            nix`if [ ! -d "${v.nixfilesFlakePath}" ]; then
+                        ),
+                        warnMissingNixfilesLink: call(
+                          v.lib.hm.dag.entryAfter,
+                          ["writeBoundary"],
+                          nix`if [ ! -d "${v.nixfilesFlakePath}" ]; then
   echo "warning: NH_FLAKE missing at ${v.nixfilesFlakePath}" >&2
   echo "  Clone nixfiles anywhere, cd into it, then run: nixfiles-here" >&2
   echo "  (or: ln -sfn \\"\\$(pwd)\\" ${v.nixfilesFlakePath})" >&2
 fi
 `,
-                          ),
-                        },
-                        file: {
-                          ".config/direnv/lib/zz-nixfiles-worktrees.sh": {
-                            text: nix`# -*- mode: sh -*-
+                        ),
+                      },
+                      file: {
+                        ".config/direnv/lib/zz-nixfiles-worktrees.sh": {
+                          text: nix`# -*- mode: sh -*-
 if declare -F use_flake >/dev/null 2>&1; then
   _nixfiles_use_flake_body="$(declare -f use_flake)"
   _nixfiles_use_flake_body="\${_nixfiles_use_flake_body#*$'\\n'}"
@@ -461,68 +453,68 @@ if declare -F use_flake >/dev/null 2>&1; then
   }
 fi
 `,
-                          },
-                          ".config/pnpm/config.yaml": {
-                            text: nix`packageImportMethod: clone-or-copy
+                        },
+                        ".config/pnpm/config.yaml": {
+                          text: nix`packageImportMethod: clone-or-copy
 enableGlobalVirtualStore: false
 storeDir: ${v.pnpmHome}/store
 `,
-                          },
-                          ".zprofile": {
-                            text: '[[ -f "$HOME/.config/zsh/.zprofile" ]] && source "$HOME/.config/zsh/.zprofile"\n',
-                          },
-                          ".zshenv": {
-                            text: '[[ -f "$HOME/.config/zsh/.zshenv" ]] && source "$HOME/.config/zsh/.zshenv"\n',
-                          },
-                          ".zshrc": {
-                            text: '[[ -f "$HOME/.config/zsh/.zshrc" ]] && source "$HOME/.config/zsh/.zshrc"\n',
-                          },
                         },
-                        packages: op(
-                          [
-                            pkgs.fd,
-                            pkgs.eza,
-                            pkgs["nix-output-monitor"],
-                            v.nixfilesNh,
-                            v.nixfilesBootstrap,
-                            v.nixfilesConfigureNixCache,
-                            v.nixfilesAbsoluteWorktrees,
-                            v.nixfilesCheck,
-                            v.nixfilesDoctor,
-                            v.nixfilesUpdateAll,
-                            v.jjPrompt,
-                            pkgs.nodejs_24,
-                            v.pnpm,
-                          ],
-                          "++",
-                          call(v.lib.optionals, v.pkgs.stdenv.hostPlatform.isDarwin, [
-                            v.pkgs.llvmPackages.libcxxClang,
-                          ]),
-                        ),
-                        sessionVariables: {
-                          HISTFILE: nix`${config.xdg.configHome}/zsh/.zsh_history`,
-                          NH_FLAKE: v.nixfilesFlakePath,
+                        ".zprofile": {
+                          text: '[[ -f "$HOME/.config/zsh/.zprofile" ]] && source "$HOME/.config/zsh/.zprofile"\n',
+                        },
+                        ".zshenv": {
+                          text: '[[ -f "$HOME/.config/zsh/.zshenv" ]] && source "$HOME/.config/zsh/.zshenv"\n',
+                        },
+                        ".zshrc": {
+                          text: '[[ -f "$HOME/.config/zsh/.zshrc" ]] && source "$HOME/.config/zsh/.zshrc"\n',
                         },
                       },
-                      imports: [v.shellInteractive],
-                      programs: {
-                        atuin: {
-                          enable: true,
-                          enableBashIntegration: true,
-                          enableZshIntegration: true,
-                          flags: ["--disable-up-arrow"],
-                          settings: {
-                            auto_sync: false,
-                            enter_accept: false,
-                            filter_mode: "global",
-                            search_mode: "fuzzy",
-                            secrets_filter: true,
-                          },
+                      packages: op(
+                        [
+                          pkgs.fd,
+                          pkgs.eza,
+                          pkgs["nix-output-monitor"],
+                          v.nixfilesNh,
+                          v.nixfilesBootstrap,
+                          v.nixfilesConfigureNixCache,
+                          v.nixfilesAbsoluteWorktrees,
+                          v.nixfilesCheck,
+                          v.nixfilesDoctor,
+                          v.nixfilesUpdateAll,
+                          v.jjPrompt,
+                          pkgs.nodejs_24,
+                          v.pnpm,
+                        ],
+                        "++",
+                        call(v.lib.optionals, v.pkgs.stdenv.hostPlatform.isDarwin, [
+                          v.pkgs.llvmPackages.libcxxClang,
+                        ]),
+                      ),
+                      sessionVariables: {
+                        HISTFILE: nix`${config.xdg.configHome}/zsh/.zsh_history`,
+                        NH_FLAKE: v.nixfilesFlakePath,
+                      },
+                    },
+                    imports: [v.shellInteractive],
+                    programs: {
+                      atuin: {
+                        enable: true,
+                        enableBashIntegration: true,
+                        enableZshIntegration: true,
+                        flags: ["--disable-up-arrow"],
+                        settings: {
+                          auto_sync: false,
+                          enter_accept: false,
+                          filter_mode: "global",
+                          search_mode: "fuzzy",
+                          secrets_filter: true,
                         },
-                        bash: {
-                          enable: true,
-                          initExtra:
-                            mkAfter(nix`# secret: unlock exports BW_SESSION into this shell; --store persists it.
+                      },
+                      bash: {
+                        enable: true,
+                        initExtra:
+                          mkAfter(nix`# secret: unlock exports BW_SESSION into this shell; --store persists it.
 secret() {
   if [[ "$1" == "unlock" ]]; then
     local token
@@ -557,75 +549,75 @@ _secretbar_context() {
 }
 PROMPT_COMMAND="_secretbar_context\${PROMPT_COMMAND:+;\${PROMPT_COMMAND}}"
 `),
-                        },
-                        direnv: {
-                          config: { global: { hide_env_diff: true, warn_timeout: "0s" } },
-                          enable: true,
-                          enableBashIntegration: false,
-                          enableZshIntegration: false,
-                          "nix-direnv": { enable: true },
-                          silent: true,
-                        },
-                        mise: {
-                          enable: true,
-                          enableBashIntegration: false,
-                          enableZshIntegration: false,
-                          package: sel(
-                            v.inputs,
-                            "self",
-                            "packages",
-                            nix`${v.pkgs.stdenv.hostPlatform.system}`,
-                            "mise",
-                          ),
-                        },
-                        starship: {
-                          enable: true,
-                          enableBashIntegration: false,
-                          enableZshIntegration: false,
-                          settings: {
-                            aws: { disabled: true },
-                            azure: { disabled: true },
-                            character: { vicmd_symbol: "" },
-                            cmd_duration: { disabled: true },
-                            command_timeout: 1000,
-                            custom: {
-                              jj: {
-                                command: getExe(v.jjPromptCached),
-                                detect_folders: [".jj"],
-                                format: "$output ",
-                                ignore_timeout: true,
-                              },
-                              nix: {
-                                detect_files: ["flake.nix", "default.nix", "shell.nix"],
-                                format: "[$symbol]($style)",
-                                style: "bold blue",
-                                symbol: "❄️ ",
-                              },
-                              took: {
-                                command: "printf '%s' \"$STARSHIP_TOOK\"",
-                                format: " [$output]($style)",
-                                ignore_timeout: true,
-                                style: "bold yellow",
-                                when: 'test -n "$STARSHIP_TOOK"',
-                              },
+                      },
+                      direnv: {
+                        config: { global: { hide_env_diff: true, warn_timeout: "0s" } },
+                        enable: true,
+                        enableBashIntegration: false,
+                        enableZshIntegration: false,
+                        "nix-direnv": { enable: true },
+                        silent: true,
+                      },
+                      mise: {
+                        enable: true,
+                        enableBashIntegration: false,
+                        enableZshIntegration: false,
+                        package: sel(
+                          v.inputs,
+                          "self",
+                          "packages",
+                          nix`${v.pkgs.stdenv.hostPlatform.system}`,
+                          "mise",
+                        ),
+                      },
+                      starship: {
+                        enable: true,
+                        enableBashIntegration: false,
+                        enableZshIntegration: false,
+                        settings: {
+                          aws: { disabled: true },
+                          azure: { disabled: true },
+                          character: { vicmd_symbol: "" },
+                          cmd_duration: { disabled: true },
+                          command_timeout: 1000,
+                          custom: {
+                            jj: {
+                              command: getExe(v.jjPromptCached),
+                              detect_folders: [".jj"],
+                              format: "$output ",
+                              ignore_timeout: true,
                             },
-                            docker_context: { disabled: true },
-                            gcloud: { disabled: true },
-                            git_branch: { disabled: true },
-                            git_commit: { disabled: true },
-                            git_metrics: { disabled: true },
-                            git_state: { disabled: true },
-                            git_status: { disabled: true },
-                            kubernetes: { disabled: true },
-                            nodejs: { disabled: true },
-                            package: { disabled: true },
-                            username: { disabled: true },
+                            nix: {
+                              detect_files: ["flake.nix", "default.nix", "shell.nix"],
+                              format: "[$symbol]($style)",
+                              style: "bold blue",
+                              symbol: "❄️ ",
+                            },
+                            took: {
+                              command: "printf '%s' \"$STARSHIP_TOOK\"",
+                              format: " [$output]($style)",
+                              ignore_timeout: true,
+                              style: "bold yellow",
+                              when: 'test -n "$STARSHIP_TOOK"',
+                            },
                           },
+                          docker_context: { disabled: true },
+                          gcloud: { disabled: true },
+                          git_branch: { disabled: true },
+                          git_commit: { disabled: true },
+                          git_metrics: { disabled: true },
+                          git_state: { disabled: true },
+                          git_status: { disabled: true },
+                          kubernetes: { disabled: true },
+                          nodejs: { disabled: true },
+                          package: { disabled: true },
+                          username: { disabled: true },
                         },
-                        zsh: {
-                          dotDir: nix`${config.xdg.configHome}/zsh`,
-                          enable: true,
-                          initContent: nix`# took: precise sub-second command durations (starship only shows
+                      },
+                      zsh: {
+                        dotDir: nix`${config.xdg.configHome}/zsh`,
+                        enable: true,
+                        initContent: nix`# took: precise sub-second command durations (starship only shows
 # whole seconds). Pass the value to the Starship prompt so it stays
 # on the same line as the working-copy metadata.
 zmodload zsh/datetime 2>/dev/null || true
@@ -670,10 +662,10 @@ _secretbar_context() {
 }
 add-zsh-hook precmd _secretbar_context
 `,
-                        },
                       },
                     },
-                  ),
+                  },
+                ),
               ),
             },
           },

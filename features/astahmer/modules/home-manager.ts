@@ -20,7 +20,7 @@ export default lam(
                   useGlobalPkgs: true,
                   useUserPackages: true,
                   users: {
-                    [dyn(nix`${v.username}`)]: module.homeManager({
+                    [dyn(nix`${v.username}`)]: module.home(() => ({
                       home: { homeDirectory: nix`/home/${v.username}`, username: v.username },
                       imports: [
                         v.inputs["nix-index-database"].homeModules.default,
@@ -42,7 +42,7 @@ export default lam(
                         v.hm.work,
                         v.hm.iris,
                       ],
-                    }),
+                    })),
                   },
                 },
               })),

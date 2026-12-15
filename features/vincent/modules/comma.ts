@@ -8,7 +8,7 @@ export default lam(
       flake: {
         modules: {
           homeManager: {
-            comma: module.homeManager({ formals: [], ellipsis: true }, () => ({
+            comma: module.home({ formals: [], ellipsis: true }, () => ({
               imports: [v.inputs["nix-index-database"].homeModules.default],
               programs: { "nix-index-database": { comma: { enable: true } } },
             })),

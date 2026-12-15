@@ -38,7 +38,7 @@ export default lam(
                   v.hm.work,
                   v.hm.dshRuntime,
                   v.hm.githubRunner,
-                  module.homeManager({ formals: ["pkgs"], ellipsis: true }, ({ pkgs }) =>
+                  module.home({ formals: ["pkgs"], ellipsis: true }, ({ pkgs }) =>
                     letIn(
                       [
                         [

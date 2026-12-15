@@ -8,7 +8,7 @@ export default lam(
       flake: {
         modules: {
           homeManager: {
-            work: module.homeManager({ formals: ["pkgs"], ellipsis: true }, ({ pkgs }) => ({
+            work: module.home({ formals: ["pkgs"], ellipsis: true }, ({ pkgs }) => ({
               home: { packages: [pkgs.doppler] },
             })),
           },

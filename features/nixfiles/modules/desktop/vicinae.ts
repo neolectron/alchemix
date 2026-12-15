@@ -7,7 +7,7 @@ export default lam(
     flake: {
       modules: {
         homeManager: {
-          vicinae: module.homeManager({ formals: ["pkgs"], ellipsis: true }, ({ pkgs }) => ({
+          vicinae: module.home({ formals: ["pkgs"], ellipsis: true }, ({ pkgs }) => ({
             programs: {
               vicinae: {
                 enable: true,

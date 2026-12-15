@@ -11,55 +11,53 @@ export default lam(
       flake: {
         modules: {
           homeManager: {
-            reclaim: module.homeManager(
-              { formals: ["config", "lib", "pkgs"], ellipsis: true },
-              ({ config, pkgs }) =>
-                letIn(
+            reclaim: module.home({ formals: ["config", "lib", "pkgs"], ellipsis: true }, ({ config, pkgs }) =>
+              letIn(
+                [
+                  ["cfg", config.nixfiles.reclaim],
+                  ["isDarwin", v.pkgs.stdenv.hostPlatform.isDarwin],
                   [
-                    ["cfg", config.nixfiles.reclaim],
-                    ["isDarwin", v.pkgs.stdenv.hostPlatform.isDarwin],
-                    [
-                      "reclaim",
-                      call(v.pkgs.writeShellApplication, {
-                        name: "nixfiles-reclaim",
-                        runtimeInputs: [pkgs.coreutils, pkgs.findutils, pkgs.gawk, pkgs.nix],
-                        text: call(v.builtins.readFile, source("scripts/reclaim.sh")),
-                      }),
-                    ],
-                  ],
-                  {
-                    config: mkIf(op(v.cfg.enable, "&&", v.isDarwin), {
-                      home: { packages: [v.reclaim] },
-                      launchd: {
-                        agents: {
-                          "nixfiles-reclaim": {
-                            config: {
-                              EnvironmentVariables: { XDG_STATE_HOME: config.xdg.stateHome },
-                              ProcessType: "Background",
-                              ProgramArguments: [nix`${v.reclaim}/bin/nixfiles-reclaim`],
-                              StandardErrorPath: nix`${config.xdg.stateHome}/nixfiles/reclaim.log`,
-                              StandardOutPath: nix`${config.xdg.stateHome}/nixfiles/reclaim.log`,
-                              StartCalendarInterval: [{ Hour: 3, Minute: 0, Weekday: 0 }],
-                            },
-                            enable: true,
-                          },
-                        },
-                      },
+                    "reclaim",
+                    call(v.pkgs.writeShellApplication, {
+                      name: "nixfiles-reclaim",
+                      runtimeInputs: [pkgs.coreutils, pkgs.findutils, pkgs.gawk, pkgs.nix],
+                      text: call(v.builtins.readFile, source("scripts/reclaim.sh")),
                     }),
-                    options: {
-                      nixfiles: {
-                        reclaim: {
-                          enable: call(v.lib.mkOption, {
-                            default: true,
-                            description:
-                              "Run weekly Nix garbage collection and prune old Home Manager generations.",
-                            type: v.lib.types.bool,
-                          }),
+                  ],
+                ],
+                {
+                  config: mkIf(op(v.cfg.enable, "&&", v.isDarwin), {
+                    home: { packages: [v.reclaim] },
+                    launchd: {
+                      agents: {
+                        "nixfiles-reclaim": {
+                          config: {
+                            EnvironmentVariables: { XDG_STATE_HOME: config.xdg.stateHome },
+                            ProcessType: "Background",
+                            ProgramArguments: [nix`${v.reclaim}/bin/nixfiles-reclaim`],
+                            StandardErrorPath: nix`${config.xdg.stateHome}/nixfiles/reclaim.log`,
+                            StandardOutPath: nix`${config.xdg.stateHome}/nixfiles/reclaim.log`,
+                            StartCalendarInterval: [{ Hour: 3, Minute: 0, Weekday: 0 }],
+                          },
+                          enable: true,
                         },
                       },
                     },
+                  }),
+                  options: {
+                    nixfiles: {
+                      reclaim: {
+                        enable: call(v.lib.mkOption, {
+                          default: true,
+                          description:
+                            "Run weekly Nix garbage collection and prune old Home Manager generations.",
+                          type: v.lib.types.bool,
+                        }),
+                      },
+                    },
                   },
-                ),
+                },
+              ),
             ),
           },
         },

@@ -7,37 +7,35 @@ export default lam(
     flake: {
       modules: {
         homeManager: {
-          gologin: module.homeManager(
-            { formals: ["config", "lib", "pkgs"], ellipsis: true },
-            ({ config, pkgs }) =>
-              letIn([["gologinApp", nix`${config.home.homeDirectory}/Downloads/Gologin-4.3.1`]], {
-                home: {
-                  packages: [
-                    call(
-                      v.pkgs.writeShellScriptBin,
-                      "gologin",
-                      nix`exec ${pkgs["appimage-run"]}/bin/appimage-run ${call(v.lib.escapeShellArg, v.gologinApp)} "$@"
+          gologin: module.home({ formals: ["config", "lib", "pkgs"], ellipsis: true }, ({ config, pkgs }) =>
+            letIn([["gologinApp", nix`${config.home.homeDirectory}/Downloads/Gologin-4.3.1`]], {
+              home: {
+                packages: [
+                  call(
+                    v.pkgs.writeShellScriptBin,
+                    "gologin",
+                    nix`exec ${pkgs["appimage-run"]}/bin/appimage-run ${call(v.lib.escapeShellArg, v.gologinApp)} "$@"
 `,
-                    ),
-                  ],
-                },
-                xdg: {
-                  desktopEntries: {
-                    gologin: {
-                      categories: ["Network"],
-                      exec: "gologin %u",
-                      mimeType: ["x-scheme-handler/gologin"],
-                      name: "GoLogin",
-                      terminal: false,
-                    },
-                  },
-                  mimeApps: {
-                    associations: { added: { "x-scheme-handler/gologin": ["gologin.desktop"] } },
-                    defaultApplications: { "x-scheme-handler/gologin": ["gologin.desktop"] },
-                    enable: true,
+                  ),
+                ],
+              },
+              xdg: {
+                desktopEntries: {
+                  gologin: {
+                    categories: ["Network"],
+                    exec: "gologin %u",
+                    mimeType: ["x-scheme-handler/gologin"],
+                    name: "GoLogin",
+                    terminal: false,
                   },
                 },
-              }),
+                mimeApps: {
+                  associations: { added: { "x-scheme-handler/gologin": ["gologin.desktop"] } },
+                  defaultApplications: { "x-scheme-handler/gologin": ["gologin.desktop"] },
+                  enable: true,
+                },
+              },
+            }),
           ),
         },
       },

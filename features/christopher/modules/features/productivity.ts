@@ -5,8 +5,8 @@ export default {
   flake: {
     modules: {
       darwin: {
-        productivity: module.darwin({ homebrew: { casks: ["bezel", "notion"] } }),
-        "productivity-cookunity": module.darwin({ homebrew: { casks: ["linear", "notion"] } }),
+        productivity: module.darwin(() => ({ homebrew: { casks: ["bezel", "notion"] } })),
+        "productivity-cookunity": module.darwin(() => ({ homebrew: { casks: ["linear", "notion"] } })),
       },
     },
   },

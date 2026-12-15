@@ -11,7 +11,7 @@ export default lam(
       flake: {
         modules: {
           homeManager: {
-            agentSkills: module.homeManager({ formals: ["pkgs"], ellipsis: true }, ({ pkgs }) =>
+            agentSkills: module.home({ formals: ["pkgs"], ellipsis: true }, ({ pkgs }) =>
               letIn(
                 [
                   [

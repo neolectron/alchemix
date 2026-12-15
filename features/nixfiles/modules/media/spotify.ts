@@ -7,7 +7,7 @@ export default lam(
     flake: {
       modules: {
         homeManager: {
-          spotify: module.homeManager({ formals: ["pkgs"], ellipsis: true }, ({ pkgs }) => ({
+          spotify: module.home({ formals: ["pkgs"], ellipsis: true }, ({ pkgs }) => ({
             home: { packages: [pkgs.spotify] },
             xdg: {
               mimeApps: {

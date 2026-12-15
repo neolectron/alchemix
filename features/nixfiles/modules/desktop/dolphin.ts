@@ -7,7 +7,7 @@ export default lam(
     flake: {
       modules: {
         homeManager: {
-          dolphin: module.homeManager({ formals: ["lib", "pkgs"], ellipsis: true }, ({ pkgs }) => ({
+          dolphin: module.home({ formals: ["lib", "pkgs"], ellipsis: true }, ({ pkgs }) => ({
             home: { packages: [v.pkgs.kdePackages.dolphin] },
             xdg: {
               mimeApps: {

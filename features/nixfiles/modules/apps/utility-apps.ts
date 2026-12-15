@@ -7,7 +7,7 @@ export default lam(
     flake: {
       modules: {
         homeManager: {
-          "utility-apps": module.homeManager({ formals: ["pkgs"], ellipsis: true }, ({ pkgs }) => ({
+          "utility-apps": module.home({ formals: ["pkgs"], ellipsis: true }, ({ pkgs }) => ({
             home: {
               file: { "Cabinet/.keep": { text: "" } },
               packages: [

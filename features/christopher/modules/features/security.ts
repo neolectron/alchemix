@@ -7,11 +7,11 @@ export default lam(
     flake: {
       modules: {
         darwin: {
-          security: module.darwin({
+          security: module.darwin(() => ({
             security: {
               pam: { services: { sudo_local: { enable: true, reattach: true, touchIdAuth: true } } },
             },
-          }),
+          })),
         },
         homeManager: {
           security: call(v.helpers.mkHybrid, {

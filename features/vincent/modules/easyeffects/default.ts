@@ -11,7 +11,7 @@ export default lam(
       flake: {
         modules: {
           homeManager: {
-            easyeffects: module.homeManager(
+            easyeffects: module.home(
               { formals: ["config", "lib", "pkgs"], ellipsis: true },
               ({ config, pkgs }) =>
                 letIn(

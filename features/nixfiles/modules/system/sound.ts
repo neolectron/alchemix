@@ -7,7 +7,7 @@ export default lam(
     flake: {
       modules: {
         homeManager: {
-          sound: module.homeManager({ formals: ["pkgs"], ellipsis: true }, ({ pkgs }) => ({
+          sound: module.home({ formals: ["pkgs"], ellipsis: true }, ({ pkgs }) => ({
             home: { packages: [pkgs.pwvucontrol, pkgs.crosspipe] },
           })),
         },

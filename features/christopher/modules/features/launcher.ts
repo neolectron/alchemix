@@ -6,7 +6,9 @@ export default lam(
   letIn([["helpers", v.config.flake.helpers]], {
     flake: {
       modules: {
-        darwin: { launcher: module.darwin({ homebrew: { casks: ["abue-ammar/tinycast/tinycast"] } }) },
+        darwin: {
+          launcher: module.darwin(() => ({ homebrew: { casks: ["abue-ammar/tinycast/tinycast"] } })),
+        },
         homeManager: {
           launcher: call(v.helpers.mkHybrid, {
             linux: lam(
@@ -24,7 +26,9 @@ export default lam(
             ),
           }),
         },
-        nixos: { launcher: module.nixos({ nixpkgs: { overlays: [v.inputs.vicinae.overlays.default] } }) },
+        nixos: {
+          launcher: module.nixos(() => ({ nixpkgs: { overlays: [v.inputs.vicinae.overlays.default] } })),
+        },
       },
     },
   }),

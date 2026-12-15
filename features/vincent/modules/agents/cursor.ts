@@ -8,7 +8,7 @@ export default lam(
       flake: {
         modules: {
           homeManager: {
-            agentCursor: module.homeManager({ formals: ["lib", "pkgs"], ellipsis: true }, ({ pkgs }) =>
+            agentCursor: module.home({ formals: ["lib", "pkgs"], ellipsis: true }, ({ pkgs }) =>
               letIn(
                 [
                   ["cursorMcpServers", { executor: { args: ["mcp"], command: getExe(v.executorPackage) } }],

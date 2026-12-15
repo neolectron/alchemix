@@ -41,7 +41,7 @@ export default lam(
                 v.nixos.tailscale,
                 v.nixos.ps5Streamer,
                 v.inputs["home-manager"].nixosModules["home-manager"],
-                module.nixos({
+                module.nixos(() => ({
                   custom: {
                     ps5Streamer: { interface: "enp4s0" },
                     spotifast: { lan: { interface: "enp4s0", ipv4Subnet: "192.168.1.0/24" } },
@@ -51,7 +51,7 @@ export default lam(
                     useGlobalPkgs: true,
                     useUserPackages: true,
                     users: {
-                      [dyn(nix`${v.username}`)]: module.homeManager({
+                      [dyn(nix`${v.username}`)]: module.home(() => ({
                         custom: {
                           niri: {
                             audioBinds: {
@@ -117,10 +117,10 @@ export default lam(
                           v.hm.ghostty,
                           v.hm.tuyau,
                         ],
-                      }),
+                      })),
                     },
                   },
-                }),
+                })),
               ],
             }),
           },

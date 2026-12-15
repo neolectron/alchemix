@@ -8,7 +8,7 @@ export default lam(
       flake: {
         modules: {
           homeManager: {
-            agentOpencode: module.homeManager({ formals: ["lib", "pkgs"], ellipsis: true }, ({ pkgs }) =>
+            agentOpencode: module.home({ formals: ["lib", "pkgs"], ellipsis: true }, ({ pkgs }) =>
               letIn(
                 [
                   [

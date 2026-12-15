@@ -11,7 +11,7 @@ export default lam(
       flake: {
         modules: {
           homeManager: {
-            graphics: module.homeManager(
+            graphics: module.home(
               { formals: ["config", "lib", "pkgs"], ellipsis: true },
               ({ config, pkgs }) =>
                 letIn(

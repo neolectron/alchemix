@@ -22,7 +22,7 @@ export default lam(
       flake: {
         modules: {
           homeManager: {
-            macosApps: module.homeManager(
+            macosApps: module.home(
               { formals: ["config", "lib", "pkgs"], ellipsis: true },
               ({ config, pkgs }) =>
                 letIn(

@@ -6,7 +6,9 @@ export default lam(
   letIn([["helpers", v.config.flake.helpers]], {
     flake: {
       modules: {
-        darwin: { ai: module.darwin({ homebrew: { casks: ["pmndre/pine/pmndre-pine", "unsloth"] } }) },
+        darwin: {
+          ai: module.darwin(() => ({ homebrew: { casks: ["pmndre/pine/pmndre-pine", "unsloth"] } })),
+        },
         homeManager: {
           ai: call(v.helpers.mkHybrid, {
             common: lam(

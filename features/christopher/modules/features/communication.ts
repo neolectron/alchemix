@@ -7,11 +7,11 @@ export default lam(
     flake: {
       modules: {
         darwin: {
-          communication: module.darwin({
+          communication: module.darwin(() => ({
             homebrew: {
               casks: ["whatsapp", "signal", "slack", "insta360-link-controller", "zoom", "localsend"],
             },
-          }),
+          })),
         },
         homeManager: {
           communication: call(v.helpers.mkHybrid, {
@@ -22,9 +22,9 @@ export default lam(
           }),
         },
         nixos: {
-          communication: module.nixos({
+          communication: module.nixos(() => ({
             networking: { firewall: { allowedTCPPorts: [53317], allowedUDPPorts: [53317] } },
-          }),
+          })),
         },
       },
     },

@@ -11,9 +11,9 @@ export default lam(
     {
       flake: {
         modules: {
-          darwin: { "desktop-shell": module.darwin({ homebrew: { casks: ["switchresx"] } }) },
+          darwin: { "desktop-shell": module.darwin(() => ({ homebrew: { casks: ["switchresx"] } })) },
           homeManager: {
-            "desktop-shell": module.homeManager(
+            "desktop-shell": module.home(
               { formals: ["config", "lib", "pkgs"], ellipsis: true },
               ({ config, pkgs }) =>
                 letIn(

@@ -8,7 +8,7 @@ export default lam(
       flake: {
         modules: {
           homeManager: {
-            localSend: module.homeManager({ formals: ["pkgs"], ellipsis: true }, ({ pkgs }) => ({
+            localSend: module.home({ formals: ["pkgs"], ellipsis: true }, ({ pkgs }) => ({
               home: { packages: [pkgs.localsend] },
             })),
           },

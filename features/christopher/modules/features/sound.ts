@@ -4,10 +4,10 @@ import { module, pkgs } from "../../../../src/nix.ts";
 export default {
   flake: {
     modules: {
-      // @ts-expect-error found by pnpm import: TS2353: Object literal may only specify known properties, and 'home' does not exist in type 'Module<Darwin>'.
-      darwin: { sound: module.darwin({ home: { brews: ["loopback"] } }) },
+      // @ts-expect-error found by pnpm import: TS2322: Type '{ home: { brews: string[]; }; }' is not assignable to type 'Module<Darwin>'.
+      darwin: { sound: module.darwin(() => ({ home: { brews: ["loopback"] } })) },
       homeManager: {
-        sound: module.homeManager({ formals: ["pkgs"], ellipsis: true }, ({ pkgs }) => ({
+        sound: module.home({ formals: ["pkgs"], ellipsis: true }, ({ pkgs }) => ({
           home: { packages: [pkgs.pwvucontrol] },
         })),
       },

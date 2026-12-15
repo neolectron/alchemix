@@ -121,7 +121,7 @@ exec ${getExe(pkgs["github-mcp-server"])} stdio
       flake: {
         modules: {
           homeManager: {
-            "codex-desktop": module.homeManager(
+            "codex-desktop": module.home(
               { formals: ["config", "lib", "pkgs"], ellipsis: true },
               ({ config, pkgs }) =>
                 letIn(

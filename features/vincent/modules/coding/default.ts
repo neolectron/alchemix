@@ -13,7 +13,7 @@ export default lam(
         flake: {
           modules: {
             homeManager: {
-              coding: module.homeManager({ formals: [], ellipsis: true }, () => ({
+              coding: module.home({ formals: [], ellipsis: true }, () => ({
                 imports: [
                   v.homeManagerModules.codingEditors,
                   v.homeManagerModules.codingGit,

@@ -8,7 +8,7 @@ export default lam(
       flake: {
         modules: {
           homeManager: {
-            handy: module.homeManager({ formals: ["lib", "pkgs"], ellipsis: true }, ({ pkgs }) => ({
+            handy: module.home({ formals: ["lib", "pkgs"], ellipsis: true }, ({ pkgs }) => ({
               home: {
                 packages: op(
                   [sel(v.inputs, "self", "packages", nix`${v.pkgs.stdenv.hostPlatform.system}`, "handy")],

@@ -7,7 +7,7 @@ export default lam(
     flake: {
       modules: {
         homeManager: {
-          humanlayer: module.homeManager({ formals: ["pkgs"], ellipsis: true }, ({ pkgs }) => ({
+          humanlayer: module.home({ formals: ["pkgs"], ellipsis: true }, ({ pkgs }) => ({
             home: {
               packages: [
                 sel(

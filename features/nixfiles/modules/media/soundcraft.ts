@@ -7,7 +7,7 @@ export default lam(
     flake: {
       modules: {
         homeManager: {
-          soundcraft: module.homeManager({ formals: ["lib", "pkgs"], ellipsis: true }, ({ pkgs }) => ({
+          soundcraft: module.home({ formals: ["lib", "pkgs"], ellipsis: true }, ({ pkgs }) => ({
             home: { packages: [pkgs.soundcraft] },
             xdg: {
               dataFile: {

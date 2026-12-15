@@ -8,7 +8,7 @@ export default lam(
       flake: {
         modules: {
           homeManager: {
-            linuxApps: module.homeManager({ formals: ["pkgs"], ellipsis: true }, ({ pkgs }) => ({
+            linuxApps: module.home({ formals: ["pkgs"], ellipsis: true }, ({ pkgs }) => ({
               home: {
                 packages: [pkgs.spotify, pkgs.slack, pkgs.discord, pkgs["whatsapp-electron"], pkgs.qdirstat],
               },

@@ -13,7 +13,7 @@ export default lam(
         flake: {
           modules: {
             homeManager: {
-              base: module.homeManager({ formals: ["config"], ellipsis: true }, ({ config }) => ({
+              base: module.home({ formals: ["config"], ellipsis: true }, ({ config }) => ({
                 home: {
                   sessionPath: [
                     nix`${config.home.profileDirectory}/bin`,

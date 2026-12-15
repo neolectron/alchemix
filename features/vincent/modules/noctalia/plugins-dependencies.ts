@@ -8,40 +8,38 @@ export default lam(
       flake: {
         modules: {
           homeManager: {
-            "noctalia-plugins-dependencies": module.homeManager(
-              { formals: ["pkgs"], ellipsis: true },
-              ({ pkgs }) =>
-                letIn([["pluginSource", "https://github.com/noctalia-dev/noctalia-plugins"]], {
-                  home: {
-                    packages: [
-                      pkgs.curl,
-                      pkgs.ffmpeg,
-                      pkgs.gifski,
-                      pkgs.grim,
-                      pkgs.hyprpicker,
-                      pkgs.imagemagick,
-                      v.pkgs.kdePackages.kdialog,
-                      pkgs.python3,
-                      v.pkgs.python3Packages.pygobject3,
-                      pkgs.slurp,
-                      pkgs.tesseract,
-                      pkgs["translate-shell"],
-                      pkgs["wf-recorder"],
-                      pkgs["wl-clipboard"],
-                      pkgs.zbar,
-                    ],
-                  },
-                  programs: {
-                    "noctalia-shell": {
-                      plugins: {
-                        sources: [{ enabled: true, name: "Noctalia Plugins", url: v.pluginSource }],
-                        states: { "screen-toolkit": { enabled: true, sourceUrl: v.pluginSource } },
-                        version: 2,
-                      },
+            "noctalia-plugins-dependencies": module.home({ formals: ["pkgs"], ellipsis: true }, ({ pkgs }) =>
+              letIn([["pluginSource", "https://github.com/noctalia-dev/noctalia-plugins"]], {
+                home: {
+                  packages: [
+                    pkgs.curl,
+                    pkgs.ffmpeg,
+                    pkgs.gifski,
+                    pkgs.grim,
+                    pkgs.hyprpicker,
+                    pkgs.imagemagick,
+                    v.pkgs.kdePackages.kdialog,
+                    pkgs.python3,
+                    v.pkgs.python3Packages.pygobject3,
+                    pkgs.slurp,
+                    pkgs.tesseract,
+                    pkgs["translate-shell"],
+                    pkgs["wf-recorder"],
+                    pkgs["wl-clipboard"],
+                    pkgs.zbar,
+                  ],
+                },
+                programs: {
+                  "noctalia-shell": {
+                    plugins: {
+                      sources: [{ enabled: true, name: "Noctalia Plugins", url: v.pluginSource }],
+                      states: { "screen-toolkit": { enabled: true, sourceUrl: v.pluginSource } },
+                      version: 2,
                     },
                   },
-                  xdg: { configFile: { "noctalia/plugins.json": { force: true } } },
-                }),
+                },
+                xdg: { configFile: { "noctalia/plugins.json": { force: true } } },
+              }),
             ),
           },
         },

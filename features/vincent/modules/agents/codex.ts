@@ -80,7 +80,7 @@ export default lam(
               })),
             },
             homeManager: {
-              agentCodex: module.homeManager({ formals: ["pkgs"], ellipsis: true }, ({ pkgs }) =>
+              agentCodex: module.home({ formals: ["pkgs"], ellipsis: true }, ({ pkgs }) =>
                 letIn(
                   [
                     [

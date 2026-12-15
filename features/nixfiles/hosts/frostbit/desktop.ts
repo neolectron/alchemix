@@ -7,7 +7,7 @@ export default lam(
     flake: {
       modules: {
         homeManager: {
-          "frostbit-desktop": module.homeManager({ formals: [], ellipsis: true }, () => ({
+          "frostbit-desktop": module.home({ formals: [], ellipsis: true }, () => ({
             programs: {
               niri: {
                 settings: {

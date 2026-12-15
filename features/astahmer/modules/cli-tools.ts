@@ -11,46 +11,44 @@ export default lam(
       flake: {
         modules: {
           homeManager: {
-            cliTools: module.homeManager(
-              { formals: ["config", "pkgs"], ellipsis: true },
-              ({ config, pkgs }) =>
-                letIn(
+            cliTools: module.home({ formals: ["config", "pkgs"], ellipsis: true }, ({ config, pkgs }) =>
+              letIn(
+                [
                   [
-                    [
-                      "cliTools",
-                      call(v.pkgs.writeShellApplication, {
-                        name: "cli-tools",
-                        text: call(
-                          v.builtins.replaceStrings,
-                          ["@overview@"],
-                          [v.overviewPath],
-                          call(v.builtins.readFile, source("assets/cli-tools/cli-tools.sh")),
-                        ),
-                      }),
-                    ],
-                    ["overviewPath", nix`${config.xdg.configHome}/cli-tools/overview.html`],
-                    [
-                      "vscodeTasksToZed",
-                      call(v.pkgs.writeShellApplication, {
-                        name: "vscode-tasks-to-zed",
-                        runtimeInputs: [pkgs.bun],
-                        text: nix`exec bun "${config.xdg.configHome}/cli-tools/vscode-tasks-to-zed.mjs" "$@"
-`,
-                      }),
-                    ],
+                    "cliTools",
+                    call(v.pkgs.writeShellApplication, {
+                      name: "cli-tools",
+                      text: call(
+                        v.builtins.replaceStrings,
+                        ["@overview@"],
+                        [v.overviewPath],
+                        call(v.builtins.readFile, source("assets/cli-tools/cli-tools.sh")),
+                      ),
+                    }),
                   ],
-                  {
-                    home: { packages: [v.cliTools, v.vscodeTasksToZed] },
-                    xdg: {
-                      configFile: {
-                        "cli-tools/overview.html": { source: source("assets/cli-tools/overview.html") },
-                        "cli-tools/vscode-tasks-to-zed.mjs": {
-                          source: source("assets/cli-tools/vscode-tasks-to-zed.mjs"),
-                        },
+                  ["overviewPath", nix`${config.xdg.configHome}/cli-tools/overview.html`],
+                  [
+                    "vscodeTasksToZed",
+                    call(v.pkgs.writeShellApplication, {
+                      name: "vscode-tasks-to-zed",
+                      runtimeInputs: [pkgs.bun],
+                      text: nix`exec bun "${config.xdg.configHome}/cli-tools/vscode-tasks-to-zed.mjs" "$@"
+`,
+                    }),
+                  ],
+                ],
+                {
+                  home: { packages: [v.cliTools, v.vscodeTasksToZed] },
+                  xdg: {
+                    configFile: {
+                      "cli-tools/overview.html": { source: source("assets/cli-tools/overview.html") },
+                      "cli-tools/vscode-tasks-to-zed.mjs": {
+                        source: source("assets/cli-tools/vscode-tasks-to-zed.mjs"),
                       },
                     },
                   },
-                ),
+                },
+              ),
             ),
           },
         },

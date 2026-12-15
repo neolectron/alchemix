@@ -7,9 +7,9 @@ export default lam(
     flake: {
       modules: {
         homeManager: {
-          christopher: module.homeManager({
+          christopher: module.home(() => ({
             home: { stateVersion: "26.05", username: v.config.flake.username },
-          }),
+          })),
         },
       },
     },

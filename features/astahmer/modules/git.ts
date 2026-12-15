@@ -8,7 +8,7 @@ export default lam(
       flake: {
         modules: {
           homeManager: {
-            git: module.homeManager({ formals: ["lib", "pkgs"], ellipsis: true }, ({ pkgs }) => ({
+            git: module.home({ formals: ["lib", "pkgs"], ellipsis: true }, ({ pkgs }) => ({
               programs: {
                 git: {
                   enable: true,

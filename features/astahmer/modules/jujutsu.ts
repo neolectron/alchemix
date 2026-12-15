@@ -11,7 +11,7 @@ export default lam(
       flake: {
         modules: {
           homeManager: {
-            jujutsu: module.homeManager({ formals: ["pkgs"], ellipsis: true }, ({ pkgs }) => ({
+            jujutsu: module.home({ formals: ["pkgs"], ellipsis: true }, ({ pkgs }) => ({
               home: {
                 file: {
                   ".local/bin/jj-rewrite-preflight": {

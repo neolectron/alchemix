@@ -27,75 +27,73 @@ export default lam(
             })),
           },
           homeManager: {
-            equibop: module.homeManager(
-              { formals: ["config", "lib", "pkgs"], ellipsis: true },
-              ({ config, pkgs }) =>
-                letIn(
+            equibop: module.home({ formals: ["config", "lib", "pkgs"], ellipsis: true }, ({ config, pkgs }) =>
+              letIn(
+                [
                   [
-                    [
-                      "equibopDataDir",
-                      ifElse(
-                        v.pkgs.stdenv.hostPlatform.isDarwin,
-                        nix`${config.home.homeDirectory}/Library/Application Support/equibop`,
-                        nix`${config.xdg.configHome}/equibop`,
-                      ),
-                    ],
-                    [
-                      "equibopLinux",
-                      call(v.pkgs.symlinkJoin, {
-                        meta: { mainProgram: "equibop" },
-                        name: "equibop-without-lsfg",
-                        nativeBuildInputs: [pkgs.makeWrapper],
-                        paths: [pkgs.equibop],
-                        postBuild: 'wrapProgram "$out/bin/equibop" --set DISABLE_LSFGVK 1\n',
-                      }),
-                    ],
-                    [
-                      "equicordPrebuilt",
-                      call(v.pkgs.callPackage, path("../packages/equicord-prebuilt"), {
-                        packageUpdater: sel(
-                          v.inputs,
-                          "self",
-                          "packages",
-                          nix`${v.pkgs.stdenv.hostPlatform.system}`,
-                          "package-updater",
-                        ),
-                      }),
-                    ],
-                    [
-                      "equicordSettings",
-                      call(
-                        v.pkgs.writeText,
-                        "equicord-managed-settings.json",
-                        toJSON({
-                          plugins: {
-                            BetterFolders: { enabled: true },
-                            BiggerStreamPreview: { enabled: true },
-                            FakeNitro: { enabled: true },
-                            "Hey wake up!": { enabled: true },
-                            StreamingCodecDisabler: { enabled: true },
-                            VoiceMessages: { enabled: true },
-                            VolumeBooster: { enabled: true },
-                          },
-                        }),
-                      ),
-                    ],
-                    [
-                      "equicordWritableSettings",
-                      call(v.pkgs.writeShellApplication, {
-                        name: "equicord-writable-settings",
-                        runtimeInputs: [pkgs.coreutils, pkgs.jq],
-                        text: 'settings_dir="$1/settings"\nsettings_file="$settings_dir/settings.json"\nmkdir -p "$settings_dir"\ntemporary=$(mktemp "$settings_dir/.settings.XXXXXX")\ntrap \'rm -f "$temporary"\' EXIT\nif [ -f "$settings_file" ]; then\n  jq -s ".[0] * .[1]" "$settings_file" "$2" > "$temporary"\nelse\n  jq . "$2" > "$temporary"\nfi\nmv -f "$temporary" "$settings_file"\n',
-                      }),
-                    ],
+                    "equibopDataDir",
+                    ifElse(
+                      v.pkgs.stdenv.hostPlatform.isDarwin,
+                      nix`${config.home.homeDirectory}/Library/Application Support/equibop`,
+                      nix`${config.xdg.configHome}/equibop`,
+                    ),
                   ],
-                  {
-                    home: {
-                      activation: {
-                        equibopCustomEquicord: call(
-                          v.lib.hm.dag.entryAfter,
-                          ["writeBoundary"],
-                          nix`state_dir=${call(v.lib.escapeShellArg, v.equibopDataDir)}
+                  [
+                    "equibopLinux",
+                    call(v.pkgs.symlinkJoin, {
+                      meta: { mainProgram: "equibop" },
+                      name: "equibop-without-lsfg",
+                      nativeBuildInputs: [pkgs.makeWrapper],
+                      paths: [pkgs.equibop],
+                      postBuild: 'wrapProgram "$out/bin/equibop" --set DISABLE_LSFGVK 1\n',
+                    }),
+                  ],
+                  [
+                    "equicordPrebuilt",
+                    call(v.pkgs.callPackage, path("../packages/equicord-prebuilt"), {
+                      packageUpdater: sel(
+                        v.inputs,
+                        "self",
+                        "packages",
+                        nix`${v.pkgs.stdenv.hostPlatform.system}`,
+                        "package-updater",
+                      ),
+                    }),
+                  ],
+                  [
+                    "equicordSettings",
+                    call(
+                      v.pkgs.writeText,
+                      "equicord-managed-settings.json",
+                      toJSON({
+                        plugins: {
+                          BetterFolders: { enabled: true },
+                          BiggerStreamPreview: { enabled: true },
+                          FakeNitro: { enabled: true },
+                          "Hey wake up!": { enabled: true },
+                          StreamingCodecDisabler: { enabled: true },
+                          VoiceMessages: { enabled: true },
+                          VolumeBooster: { enabled: true },
+                        },
+                      }),
+                    ),
+                  ],
+                  [
+                    "equicordWritableSettings",
+                    call(v.pkgs.writeShellApplication, {
+                      name: "equicord-writable-settings",
+                      runtimeInputs: [pkgs.coreutils, pkgs.jq],
+                      text: 'settings_dir="$1/settings"\nsettings_file="$settings_dir/settings.json"\nmkdir -p "$settings_dir"\ntemporary=$(mktemp "$settings_dir/.settings.XXXXXX")\ntrap \'rm -f "$temporary"\' EXIT\nif [ -f "$settings_file" ]; then\n  jq -s ".[0] * .[1]" "$settings_file" "$2" > "$temporary"\nelse\n  jq . "$2" > "$temporary"\nfi\nmv -f "$temporary" "$settings_file"\n',
+                    }),
+                  ],
+                ],
+                {
+                  home: {
+                    activation: {
+                      equibopCustomEquicord: call(
+                        v.lib.hm.dag.entryAfter,
+                        ["writeBoundary"],
+                        nix`state_dir=${call(v.lib.escapeShellArg, v.equibopDataDir)}
 state_file="$state_dir/state.json"
 if [ -f "$state_file" ]; then
   state=$(${pkgs.jq}/bin/jq --arg dir ${call(v.lib.escapeShellArg, call(v.toString, v.equicordPrebuilt))} '.equicordDir = $dir' "$state_file")
@@ -105,27 +103,27 @@ fi
 run mkdir -p "$state_dir"
 run --silence ${v.pkgs.runtimeShell} -c 'printf "%s\\n" "$1" > "$2"' _ "$state" "$state_file"
 `,
-                        ),
-                        equicordWritableSettings: call(
-                          v.lib.hm.dag.entryBetween,
-                          ["linkGeneration"],
-                          ["writeBoundary"],
-                          nix`run ${getExe(v.equicordWritableSettings)} ${call(v.lib.escapeShellArg, v.equibopDataDir)} ${call(v.lib.escapeShellArg, call(v.toString, v.equicordSettings))}
+                      ),
+                      equicordWritableSettings: call(
+                        v.lib.hm.dag.entryBetween,
+                        ["linkGeneration"],
+                        ["writeBoundary"],
+                        nix`run ${getExe(v.equicordWritableSettings)} ${call(v.lib.escapeShellArg, v.equibopDataDir)} ${call(v.lib.escapeShellArg, call(v.toString, v.equicordSettings))}
 `,
-                        ),
-                      },
+                      ),
                     },
-                    programs: {
-                      equibop: {
-                        enable: true,
-                        package: ifElse(v.pkgs.stdenv.hostPlatform.isLinux, v.equibopLinux, null),
-                      },
+                  },
+                  programs: {
+                    equibop: {
+                      enable: true,
+                      package: ifElse(v.pkgs.stdenv.hostPlatform.isLinux, v.equibopLinux, null),
                     },
-                    xdg: {
-                      configFile: {
-                        "autostart/equibop.desktop": mkIf(v.pkgs.stdenv.hostPlatform.isLinux, {
-                          force: true,
-                          text: nix`[Desktop Entry]
+                  },
+                  xdg: {
+                    configFile: {
+                      "autostart/equibop.desktop": mkIf(v.pkgs.stdenv.hostPlatform.isLinux, {
+                        force: true,
+                        text: nix`[Desktop Entry]
 Type=Application
 Name=Equibop
 Comment=Start Equibop
@@ -134,11 +132,11 @@ Icon=equibop
 Terminal=false
 StartupNotify=false
 `,
-                        }),
-                      },
+                      }),
                     },
                   },
-                ),
+                },
+              ),
             ),
           },
         },

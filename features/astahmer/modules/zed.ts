@@ -11,7 +11,7 @@ export default lam(
       flake: {
         modules: {
           homeManager: {
-            zed: module.homeManager({ formals: [], ellipsis: true }, () => ({
+            zed: module.home({ formals: [], ellipsis: true }, () => ({
               xdg: {
                 configFile: {
                   "zed/keymap.json": { source: source("assets/zed/keymap.json") },

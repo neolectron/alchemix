@@ -6,33 +6,29 @@
 import type { MachineProps } from "../src/Machine.ts";
 import { flakeModules, mkDefault, mkIf, module, nix } from "../src/nix.ts";
 
-const user = "alice";
-
-/** The system: boot, disks, the user, niri. */
-const system = module.nixos({ formals: ["config", "pkgs"], ellipsis: true }, ({ config, pkgs }) => ({
+/** The machine itself: boot and disks. */
+export const hardware = module.nixos(() => ({
   boot: { loader: { "systemd-boot": { enable: true } } },
   fileSystems: { "/": { device: "/dev/disk/by-label/nixos", fsType: "ext4" } },
-  networking: { hostName: "workstation", networkmanager: { enable: mkDefault(true) } },
-  users: { users: { [user]: { isNormalUser: true, extraGroups: ["wheel", "networkmanager"] } } },
+}));
+
+/** niri, system side. Options come from the niri flake's own module. */
+export const desktop = module.nixos(({ config, pkgs }) => ({
+  imports: [flakeModules.niri.nixos.niri],
+  networking: { networkmanager: { enable: mkDefault(true) } },
   // niri from nixpkgs (niri-flake's own build pins another nixpkgs).
   programs: { niri: { enable: true, package: pkgs.niri } },
   environment: {
     systemPackages: [pkgs.ghostty, pkgs.eza],
     etc: { "workstation/hostname": { text: nix`${config.networking.hostName} runs niri` } },
   },
-  system: { stateVersion: "26.11" },
 }));
 
-/** alice's home: niri's own options (from the niri flake's modules), typed. */
-const home = module.homeManager({ formals: ["config", "pkgs"], ellipsis: true }, ({ config, pkgs }) => ({
-  home: { stateVersion: "26.11", packages: [pkgs.ripgrep] },
+/** A user's shell and niri settings, typed from home-manager and niri. */
+export const shell = module.home(({ config, pkgs }) => ({
+  home: { packages: [pkgs.ripgrep] },
   programs: {
-    niri: {
-      settings: {
-        input: { keyboard: { xkb: { layout: "fr" } } },
-        "prefer-no-csd": true,
-      },
-    },
+    niri: { settings: { input: { keyboard: { xkb: { layout: "fr" } } }, "prefer-no-csd": true } },
     // Read back typed: a boolean option as the condition.
     git: mkIf(config.xdg.enable, { enable: true }),
   },
@@ -41,6 +37,11 @@ const home = module.homeManager({ formals: ["config", "pkgs"], ellipsis: true },
 
 export const workstation: MachineProps = {
   system: "x86_64-linux",
-  imports: [flakeModules.niri.nixos.niri, flakeModules["home-manager"].nixos["home-manager"], system],
-  homes: { [user]: { imports: [home] } },
+  imports: [hardware, desktop],
+  config: {
+    networking: { hostName: "workstation" },
+    users: { users: { alice: { isNormalUser: true, extraGroups: ["wheel", "networkmanager"] } } },
+    system: { stateVersion: "26.11" },
+  },
+  homes: { alice: [shell] },
 };

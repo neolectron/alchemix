@@ -7,7 +7,9 @@ export default lam(
     flake: {
       modules: {
         darwin: {
-          storage: module.darwin({ homebrew: { casks: ["cyberduck", "proton-drive", "transmission"] } }),
+          storage: module.darwin(() => ({
+            homebrew: { casks: ["cyberduck", "proton-drive", "transmission"] },
+          })),
         },
         homeManager: {
           storage: call(v.helpers.mkHybrid, {

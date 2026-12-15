@@ -27,7 +27,7 @@ export default Alchemy.Stack(
       // A module written in TypeScript: its body is checked against NixOS's
       // options, and `config` reads are typed (a string here).
       imports: [
-        Nix.module.nixos({ formals: ["config"], ellipsis: true }, ({ config }) => ({
+        Nix.module.nixos(({ config }) => ({
           environment: { etc: { "alchemix-typed": { text: Nix.nix`${config.networking.hostName} from a typed module` } } },
         })),
       ],
@@ -54,7 +54,7 @@ export default Alchemy.Stack(
       config: withTerminal ? terminal("/home/alice") : undefined,
       packages: withTerminal ? ["jq", "ripgrep"] : undefined,
       imports: [
-        Nix.module.homeManager({ formals: ["config"], ellipsis: true }, ({ config }) => ({
+        Nix.module.home(({ config }) => ({
           xdg: { configFile: { "alchemix-typed": { text: Nix.nix`home ${config.home.homeDirectory}, typed` } } },
         })),
       ],

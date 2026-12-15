@@ -21,80 +21,78 @@ export default lam(
     flake: {
       modules: {
         homeManager: {
-          terminal: module.homeManager(
-            { formals: ["config", "lib", "pkgs"], ellipsis: true },
-            ({ config, pkgs }) =>
-              letIn([["localBin", nix`${config.home.homeDirectory}/.local/bin`]], {
-                home: { packages: withScope(pkgs, [v._0fetch, v.eza]), sessionPath: [v.localBin] },
-                programs: {
-                  fzf: { enable: true, enableZshIntegration: mkDefault(true) },
-                  ghostty: {
-                    enable: true,
-                    settings: mkDefault({
-                      "background-blur": "10",
-                      "background-opacity": "0.9",
-                      "confirm-close-surface": "false",
-                      "mouse-scroll-multiplier": "precision:0,discrete:3",
-                    }),
+          terminal: module.home({ formals: ["config", "lib", "pkgs"], ellipsis: true }, ({ config, pkgs }) =>
+            letIn([["localBin", nix`${config.home.homeDirectory}/.local/bin`]], {
+              home: { packages: withScope(pkgs, [v._0fetch, v.eza]), sessionPath: [v.localBin] },
+              programs: {
+                fzf: { enable: true, enableZshIntegration: mkDefault(true) },
+                ghostty: {
+                  enable: true,
+                  settings: mkDefault({
+                    "background-blur": "10",
+                    "background-opacity": "0.9",
+                    "confirm-close-surface": "false",
+                    "mouse-scroll-multiplier": "precision:0,discrete:3",
+                  }),
+                },
+                starship: {
+                  enable: true,
+                  enableZshIntegration: mkDefault(true),
+                  settings: mkDefault({
+                    character: { error_symbol: "[✗](bold red)", success_symbol: "[➜](bold green)" },
+                    directory: { truncate_to_repo: true, truncation_length: 3 },
+                  }),
+                },
+                tmux: {
+                  baseIndex: mkDefault(1),
+                  enable: true,
+                  escapeTime: mkDefault(0),
+                  extraConfig: mkDefault(
+                    "# Automatically renumber windows when one is closed\nset -g renumber-windows on\n\n# Destroy session when the terminal is closed or detached\nset -g destroy-unattached on\n\n# Status bar at the bottom\nset -g status-position bottom\nset -g status-style bg=default,fg=white\nset -g window-status-current-style bg=blue,fg=black,bold\n",
+                  ),
+                  historyLimit: mkDefault(50000),
+                  keyMode: mkDefault("vi"),
+                  mouse: mkDefault(true),
+                  newSession: mkDefault(true),
+                  shortcut: mkDefault("t"),
+                },
+                zoxide: {
+                  enable: true,
+                  enableZshIntegration: mkDefault(true),
+                  options: mkDefault(["--cmd cd"]),
+                },
+                zsh: {
+                  autosuggestion: { enable: mkDefault(true) },
+                  enable: true,
+                  enableCompletion: true,
+                  history: {
+                    append: mkDefault(true),
+                    ignoreDups: mkDefault(true),
+                    save: mkDefault(10000),
+                    share: mkDefault(true),
+                    size: mkDefault(10000),
                   },
-                  starship: {
-                    enable: true,
-                    enableZshIntegration: mkDefault(true),
-                    settings: mkDefault({
-                      character: { error_symbol: "[✗](bold red)", success_symbol: "[➜](bold green)" },
-                      directory: { truncate_to_repo: true, truncation_length: 3 },
-                    }),
-                  },
-                  tmux: {
-                    baseIndex: mkDefault(1),
-                    enable: true,
-                    escapeTime: mkDefault(0),
-                    extraConfig: mkDefault(
-                      "# Automatically renumber windows when one is closed\nset -g renumber-windows on\n\n# Destroy session when the terminal is closed or detached\nset -g destroy-unattached on\n\n# Status bar at the bottom\nset -g status-position bottom\nset -g status-style bg=default,fg=white\nset -g window-status-current-style bg=blue,fg=black,bold\n",
-                    ),
-                    historyLimit: mkDefault(50000),
-                    keyMode: mkDefault("vi"),
-                    mouse: mkDefault(true),
-                    newSession: mkDefault(true),
-                    shortcut: mkDefault("t"),
-                  },
-                  zoxide: {
-                    enable: true,
-                    enableZshIntegration: mkDefault(true),
-                    options: mkDefault(["--cmd cd"]),
-                  },
-                  zsh: {
-                    autosuggestion: { enable: mkDefault(true) },
-                    enable: true,
-                    enableCompletion: true,
-                    history: {
-                      append: mkDefault(true),
-                      ignoreDups: mkDefault(true),
-                      save: mkDefault(10000),
-                      share: mkDefault(true),
-                      size: mkDefault(10000),
-                    },
-                    historySubstringSearch: { enable: mkDefault(true) },
-                    initContent: mkMerge([
-                      mkOrder(
-                        550,
-                        nix`path=(${call(v.lib.escapeShellArg, v.localBin)} $path)
+                  historySubstringSearch: { enable: mkDefault(true) },
+                  initContent: mkMerge([
+                    mkOrder(
+                      550,
+                      nix`path=(${call(v.lib.escapeShellArg, v.localBin)} $path)
 `,
-                      ),
-                      mkOrder(
-                        1500,
-                        nix`if [[ -o interactive ]]; then
+                    ),
+                    mkOrder(
+                      1500,
+                      nix`if [[ -o interactive ]]; then
   ${call(v.pkgs.lib.getExe, v.pkgs._0fetch)}
 fi
 `,
-                      ),
-                    ]),
-                    plugins: [],
-                    shellAliases: mkDefault({ la: "eza -a", ll: "eza -la" }),
-                    syntaxHighlighting: { enable: mkDefault(true) },
-                  },
+                    ),
+                  ]),
+                  plugins: [],
+                  shellAliases: mkDefault({ la: "eza -a", ll: "eza -la" }),
+                  syntaxHighlighting: { enable: mkDefault(true) },
                 },
-              }),
+              },
+            }),
           ),
         },
         nixos: {

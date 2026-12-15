@@ -8,7 +8,7 @@ export default lam(
       flake: {
         modules: {
           homeManager: {
-            vscode: module.homeManager({ formals: ["pkgs"], ellipsis: true }, ({ pkgs }) =>
+            vscode: module.home({ formals: ["pkgs"], ellipsis: true }, ({ pkgs }) =>
               letIn([["vscode", pkgs.vscode]], {
                 home: {
                   packages: [

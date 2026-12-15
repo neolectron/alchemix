@@ -142,16 +142,20 @@ can't catch priority conflicts; the e2e test did.
 
 ### Typed modules: whole systems in TypeScript, third-party options included
 
-`module.nixos(…)`, `module.homeManager(…)`, `module.darwin(…)` are modules
-written in TypeScript. Their body is checked against the option types, their
-`config` argument reads options back typed, `pkgs` lists packages. They go in
-`imports` of `Nix.Machine` / `Nix.Home` (and `homes.<user>.imports`).
-[examples/workstation.ts](examples/workstation.ts) is a whole NixOS
-workstation with niri, written from scratch, no `.nix` file:
+`module.nixos(…)`, `module.home(…)`, `module.darwin(…)` are modules written
+in TypeScript, each a function of its arguments. Their body is checked
+against the option types; `config` reads options back typed, `pkgs` lists
+packages. The arguments a module reads become its Nix lambda's
+(`({ config, pkgs }) =>` renders `{ config, pkgs, ... }:`); one that reads
+none (`() => ({ … })`) is a plain attrset. The class is in the type: a home
+module in a NixOS machine's `imports` is a type error.
+[examples/stack.ts](examples/stack.ts) is a whole setup (NixOS workstation
+with niri, a Mac, homes, an AI proxy) as one stack; its workstation,
+[examples/workstation.ts](examples/workstation.ts), is evaluated by the tests:
 
 ```ts
-const home = module.homeManager({ formals: ["config", "pkgs"], ellipsis: true }, ({ config, pkgs }) => ({
-  home: { stateVersion: "26.11", packages: [pkgs.ripgrep] },
+const shell = module.home(({ config, pkgs }) => ({
+  home: { packages: [pkgs.ripgrep] },
   programs: {
     niri: { settings: { input: { keyboard: { xkb: { layout: "fr" } } }, "prefer-no-csd": true } },
     git: mkIf(config.xdg.enable, { enable: true }),
@@ -159,11 +163,16 @@ const home = module.homeManager({ formals: ["config", "pkgs"], ellipsis: true },
   xdg: { enable: true, configFile: { "hello.txt": { text: nix`home is ${config.home.homeDirectory}` } } },
 }));
 
-yield* Nix.Machine("workstation", {
-  imports: [flakeModules.niri.nixos.niri, flakeModules["home-manager"].nixos["home-manager"], system],
-  homes: { alice: { imports: [home] } },
+yield* Nix.NixOS("workstation", {
+  imports: [hardware, desktop],
+  config: { networking: { hostName: "workstation" }, system: { stateVersion: "26.11" } },
+  homes: { alice: [shell] }, // home-manager wired in for you
 });
 ```
+
+`homes` imports the pinned home-manager NixOS / nix-darwin module itself
+(`useGlobalPkgs`, `useUserPackages` and `home.stateVersion` as defaults);
+an adopted configuration keeps its own.
 
 **Where the types come from.** Never from your configuration: from the
 module declarations of what you depend on. The pinned nixpkgs, home-manager
@@ -186,8 +195,8 @@ Proven by [test/scratch.test.ts](test/scratch.test.ts): niri's types come
 only from the niri flake's modules; the workstation evaluates to a NixOS
 system and its values read back from Nix (the `/etc` text built from
 `config.networking.hostName`, niri's generated KDL with `layout "fr"`);
-seven mistakes in [test/types/typed-bad.ts](test/types/typed-bad.ts) are
-each an error on their line. The VM e2e test deploys typed modules to the
+eight mistakes in [test/types/typed-bad.ts](test/types/typed-bad.ts) (a
+home module in a NixOS machine included) are each an error on their line. The VM e2e test deploys typed modules to the
 server and to alice and reads the files they render.
 
 ### Notes from executor and typenix

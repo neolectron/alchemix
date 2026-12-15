@@ -34,193 +34,191 @@ export default lam(
         flake: {
           modules: {
             homeManager: {
-              dms: module.homeManager(
-                { formals: ["config", "lib", "pkgs"], ellipsis: true },
-                ({ config, pkgs }) =>
-                  letIn(
+              dms: module.home({ formals: ["config", "lib", "pkgs"], ellipsis: true }, ({ config, pkgs }) =>
+                letIn(
+                  [
+                    ["dmsPackage", call(v.dmsShellPackage, pkgs)],
                     [
-                      ["dmsPackage", call(v.dmsShellPackage, pkgs)],
-                      [
-                        "dmsSettings",
-                        op(
-                          call(
-                            v.builtins.fromJSON,
-                            call(v.builtins.readFile, source("modules/dms/assets/generated-settings.json")),
-                          ),
-                          "//",
-                          { calendarBackend: "dankcal" },
+                      "dmsSettings",
+                      op(
+                        call(
+                          v.builtins.fromJSON,
+                          call(v.builtins.readFile, source("modules/dms/assets/generated-settings.json")),
                         ),
-                      ],
-                      [
-                        "githubPullRequestsCommand",
-                        call(v.pkgs.writeShellApplication, {
-                          checkPhase: nix`${pkgs.bash}/bin/bash -n "$target"
-`,
-                          name: "dms-github-prs",
-                          runtimeInputs: [pkgs.gh, pkgs.jq],
-                          text: call(
-                            v.builtins.readFile,
-                            source("modules/dms/plugins/github-pull-requests/dms-github-prs"),
-                          ),
-                        }),
-                      ],
+                        "//",
+                        { calendarBackend: "dankcal" },
+                      ),
                     ],
-                    {
-                      home: {
-                        activation: {
-                          dmsPluginSettings: call(
-                            v.lib.hm.dag.entryAfter,
-                            ["linkGeneration"],
-                            nix`PATH=${call(v.lib.makeBinPath, [pkgs.coreutils, pkgs.jq])} \\
+                    [
+                      "githubPullRequestsCommand",
+                      call(v.pkgs.writeShellApplication, {
+                        checkPhase: nix`${pkgs.bash}/bin/bash -n "$target"
+`,
+                        name: "dms-github-prs",
+                        runtimeInputs: [pkgs.gh, pkgs.jq],
+                        text: call(
+                          v.builtins.readFile,
+                          source("modules/dms/plugins/github-pull-requests/dms-github-prs"),
+                        ),
+                      }),
+                    ],
+                  ],
+                  {
+                    home: {
+                      activation: {
+                        dmsPluginSettings: call(
+                          v.lib.hm.dag.entryAfter,
+                          ["linkGeneration"],
+                          nix`PATH=${call(v.lib.makeBinPath, [pkgs.coreutils, pkgs.jq])} \\
   ${pkgs.bash}/bin/bash ${source("modules/dms/assets/merge-plugin-settings")} \\
   ${v.config.xdg.configFile["dms/plugin_settings.json"].source} \\
   "${config.xdg.configHome}/dms/plugin_settings.json" \\
   "${config.xdg.configHome}/DankMaterialShell/plugin_settings.json"
 `,
-                          ),
-                          dmsSettings: call(
-                            v.lib.hm.dag.entryAfter,
-                            ["linkGeneration"],
-                            nix`settingsFile="${config.xdg.configHome}/dms/settings.json"
+                        ),
+                        dmsSettings: call(
+                          v.lib.hm.dag.entryAfter,
+                          ["linkGeneration"],
+                          nix`settingsFile="${config.xdg.configHome}/dms/settings.json"
 run ${pkgs.coreutils}/bin/install -Dm644 ${call(v.pkgs.writeText, "dms-settings.json", toJSON(v.dmsSettings))} "$settingsFile.tmp"
 run ${pkgs.coreutils}/bin/mv -fT "$settingsFile.tmp" "$settingsFile"
 `,
-                          ),
-                        },
-                        packages: [
-                          sel(
-                            v.inputs,
-                            "self",
-                            "packages",
-                            nix`${v.pkgs.stdenv.hostPlatform.system}`,
-                            "persist-dms",
-                          ),
-                          v.githubPullRequestsCommand,
-                          pkgs.coreutils,
-                          pkgs.curl,
-                          pkgs.file,
-                          pkgs.ffmpeg,
-                          pkgs["gpu-screen-recorder"],
-                          pkgs.grim,
-                          pkgs.img2pdf,
-                          pkgs.imagemagick,
-                          pkgs.pipewire,
-                          pkgs.pulseaudio,
-                          pkgs.satty,
-                          pkgs.slurp,
-                          pkgs.tesseract,
-                          pkgs["wl-clipboard"],
-                          pkgs.zbar,
-                        ],
-                        sessionVariables: {
-                          DMS_SCREENSHOT_EDITOR: "satty",
-                          QT_QPA_PLATFORMTHEME: "gtk3",
-                          QT_QPA_PLATFORMTHEME_QT6: "gtk3",
-                        },
+                        ),
                       },
-                      imports: [
-                        v.inputs.dms.homeModules["dank-material-shell"],
-                        v.inputs.dms.homeModules.niri,
-                        v.inputs.dankcalendar.homeModules["dank-calendar"],
+                      packages: [
+                        sel(
+                          v.inputs,
+                          "self",
+                          "packages",
+                          nix`${v.pkgs.stdenv.hostPlatform.system}`,
+                          "persist-dms",
+                        ),
+                        v.githubPullRequestsCommand,
+                        pkgs.coreutils,
+                        pkgs.curl,
+                        pkgs.file,
+                        pkgs.ffmpeg,
+                        pkgs["gpu-screen-recorder"],
+                        pkgs.grim,
+                        pkgs.img2pdf,
+                        pkgs.imagemagick,
+                        pkgs.pipewire,
+                        pkgs.pulseaudio,
+                        pkgs.satty,
+                        pkgs.slurp,
+                        pkgs.tesseract,
+                        pkgs["wl-clipboard"],
+                        pkgs.zbar,
                       ],
-                      programs: {
-                        "dank-calendar": {
-                          enable: true,
-                          package: call(v.inputs.dankcalendar.lib.mkDcal, pkgs),
-                          systemd: { enable: true },
-                        },
-                        "dank-material-shell": {
-                          clipboardSettings: {
-                            autoClearDays: 0,
-                            clearAtStartup: false,
-                            disableHistory: false,
-                            disabled: false,
-                            maxEntrySize: 10485760,
-                            maxHistory: 100,
-                          },
-                          enable: true,
-                          niri: { enableKeybinds: false, enableSpawn: false, includes: { enable: false } },
-                          package: v.dmsPackage,
-                          plugins: {
-                            easyEffects: {
-                              settings: { systemctlPath: nix`${pkgs.systemd}/bin/systemctl` },
-                              src: source("modules/dms/plugins/easyeffects"),
-                            },
-                            githubPullRequests: {
-                              settings: {
-                                additionalAuthors: "",
-                                approvalToken: "",
-                                defaultRepository: "all",
-                                executablePath: nix`${v.githubPullRequestsCommand}/bin/dms-github-prs`,
-                                refreshIntervalMinutes: "5",
-                                resultLimit: "50",
-                              },
-                              src: source("modules/dms/plugins/github-pull-requests"),
-                            },
-                            quickCapture: {
-                              settings: {
-                                defaultHideControlCenter: true,
-                                doneAction: "both",
-                                includeCursor: false,
-                                jpegQuality: 90,
-                                menuRightClickAction: "copy",
-                                middleClickAction: "region",
-                                outputFormat: "png",
-                                resetLastRegion: false,
-                                rightClickAction: "clipboard",
-                                saveDirectory: "~/Pictures/Screenshots",
-                                saveFilenamePattern: "Screenshot-%Y-%m-%d_%H-%M-%S",
-                                scrollInterval: 500,
-                                skipConfirm: true,
-                                webpQuality: 90,
-                              },
-                              src: v.inputs["quick-capture"],
-                            },
-                            screenCaptureToolbar: {
-                              settings: {
-                                captureMode: "interactive",
-                                copyPathOnCapture: false,
-                                copyToClipboard: true,
-                                recordAudio: false,
-                                recordMic: false,
-                                saveToDisk: true,
-                                videoFormat: "mp4",
-                              },
-                              src: v.inputs["screen-capture-toolbar"],
-                            },
-                            serviceHub: {
-                              settings: { enabled: true, showBarLabel: false },
-                              src: source("modules/dms/plugins/service-hub"),
-                            },
-                          },
-                          settings: v.dmsSettings,
-                          systemd: { enable: true },
-                        },
+                      sessionVariables: {
+                        DMS_SCREENSHOT_EDITOR: "satty",
+                        QT_QPA_PLATFORMTHEME: "gtk3",
+                        QT_QPA_PLATFORMTHEME_QT6: "gtk3",
                       },
-                      systemd: {
-                        user: {
-                          services: {
-                            dms: {
-                              Service: {
-                                Environment: [
-                                  "DMS_SCREENSHOT_EDITOR=satty",
-                                  "QT_QPA_PLATFORMTHEME=gtk3",
-                                  "QT_QPA_PLATFORMTHEME_QT6=gtk3",
-                                  nix`PATH=${config.home.profileDirectory}/bin:/run/current-system/sw/bin:/run/wrappers/bin`,
-                                ],
-                              },
+                    },
+                    imports: [
+                      v.inputs.dms.homeModules["dank-material-shell"],
+                      v.inputs.dms.homeModules.niri,
+                      v.inputs.dankcalendar.homeModules["dank-calendar"],
+                    ],
+                    programs: {
+                      "dank-calendar": {
+                        enable: true,
+                        package: call(v.inputs.dankcalendar.lib.mkDcal, pkgs),
+                        systemd: { enable: true },
+                      },
+                      "dank-material-shell": {
+                        clipboardSettings: {
+                          autoClearDays: 0,
+                          clearAtStartup: false,
+                          disableHistory: false,
+                          disabled: false,
+                          maxEntrySize: 10485760,
+                          maxHistory: 100,
+                        },
+                        enable: true,
+                        niri: { enableKeybinds: false, enableSpawn: false, includes: { enable: false } },
+                        package: v.dmsPackage,
+                        plugins: {
+                          easyEffects: {
+                            settings: { systemctlPath: nix`${pkgs.systemd}/bin/systemctl` },
+                            src: source("modules/dms/plugins/easyeffects"),
+                          },
+                          githubPullRequests: {
+                            settings: {
+                              additionalAuthors: "",
+                              approvalToken: "",
+                              defaultRepository: "all",
+                              executablePath: nix`${v.githubPullRequestsCommand}/bin/dms-github-prs`,
+                              refreshIntervalMinutes: "5",
+                              resultLimit: "50",
                             },
+                            src: source("modules/dms/plugins/github-pull-requests"),
+                          },
+                          quickCapture: {
+                            settings: {
+                              defaultHideControlCenter: true,
+                              doneAction: "both",
+                              includeCursor: false,
+                              jpegQuality: 90,
+                              menuRightClickAction: "copy",
+                              middleClickAction: "region",
+                              outputFormat: "png",
+                              resetLastRegion: false,
+                              rightClickAction: "clipboard",
+                              saveDirectory: "~/Pictures/Screenshots",
+                              saveFilenamePattern: "Screenshot-%Y-%m-%d_%H-%M-%S",
+                              scrollInterval: 500,
+                              skipConfirm: true,
+                              webpQuality: 90,
+                            },
+                            src: v.inputs["quick-capture"],
+                          },
+                          screenCaptureToolbar: {
+                            settings: {
+                              captureMode: "interactive",
+                              copyPathOnCapture: false,
+                              copyToClipboard: true,
+                              recordAudio: false,
+                              recordMic: false,
+                              saveToDisk: true,
+                              videoFormat: "mp4",
+                            },
+                            src: v.inputs["screen-capture-toolbar"],
+                          },
+                          serviceHub: {
+                            settings: { enabled: true, showBarLabel: false },
+                            src: source("modules/dms/plugins/service-hub"),
                           },
                         },
+                        settings: v.dmsSettings,
+                        systemd: { enable: true },
                       },
-                      xdg: {
-                        configFile: {
-                          "dms/plugin_settings.json": { enable: mkForce(false) },
-                          "dms/settings.json": { enable: mkForce(false) },
+                    },
+                    systemd: {
+                      user: {
+                        services: {
+                          dms: {
+                            Service: {
+                              Environment: [
+                                "DMS_SCREENSHOT_EDITOR=satty",
+                                "QT_QPA_PLATFORMTHEME=gtk3",
+                                "QT_QPA_PLATFORMTHEME_QT6=gtk3",
+                                nix`PATH=${config.home.profileDirectory}/bin:/run/current-system/sw/bin:/run/wrappers/bin`,
+                              ],
+                            },
+                          },
                         },
                       },
                     },
-                  ),
+                    xdg: {
+                      configFile: {
+                        "dms/plugin_settings.json": { enable: mkForce(false) },
+                        "dms/settings.json": { enable: mkForce(false) },
+                      },
+                    },
+                  },
+                ),
               ),
             },
             nixos: {

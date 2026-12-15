@@ -13,7 +13,7 @@ export default lam(
             })),
           },
           homeManager: {
-            ghostty: module.homeManager({ formals: ["lib", "pkgs"], ellipsis: true }, ({ pkgs }) => ({
+            ghostty: module.home({ formals: ["lib", "pkgs"], ellipsis: true }, ({ pkgs }) => ({
               programs: {
                 ghostty: {
                   enable: true,

@@ -8,7 +8,7 @@ import * as Effect from "effect/Effect";
 import { NixError } from "./exec.ts";
 import type { PackageName } from "../generated/packages.ts";
 import type { Machine } from "./Machine.ts";
-import { type FlakeConfiguration, type FlakeModule, type HomeOptions as HomeOptionTypes, type NixApply, type Package, pkg } from "./nix.ts";
+import { type ClassModule, type FlakeConfiguration, type HomeOptions as HomeOptionTypes, type Package, pkg } from "./nix.ts";
 import {
   evaluate,
   inlineModules,
@@ -52,8 +52,8 @@ export interface HomeProps {
   after?: string;
   /** home-manager config written in TypeScript, typed from home-manager's own options. */
   config?: HomeOptionTypes;
-  /** Typed modules (`module.homeManager(…)`) and modules flakes export. */
-  imports?: Array<FlakeModule<"homeManager"> | NixApply>;
+  /** Typed modules (`module.home(…)`) and modules flakes export. */
+  imports?: Array<ClassModule<"homeManager">>;
   /** A flake's `homeConfigurations.X`, deployed as it is (see MachineProps.adopt). */
   adopt?: FlakeConfiguration<"home">;
   /** Packages for `home.packages`: nixpkgs names or package refs. */
@@ -91,8 +91,8 @@ type HomeOptions = {
   configuration?: string;
   /** home-manager config written in TypeScript: `programs.tmux.enable`, … all typed. */
   config?: HomeOptionTypes;
-  /** Typed modules (`module.homeManager(…)`) and modules flakes export. */
-  imports?: Array<FlakeModule<"homeManager"> | NixApply>;
+  /** Typed modules (`module.home(…)`) and modules flakes export. */
+  imports?: Array<ClassModule<"homeManager">>;
   /** Packages for `home.packages`: `"eza"` (any nixpkgs name) or `pkgs.eza` / `flakes.x.default`. */
   packages?: Array<PackageName | Package>;
   /** A flake's `homeConfigurations.X`, deployed as it is. */

@@ -7,7 +7,7 @@ export default lam(
     flake: {
       modules: {
         homeManager: {
-          nixvim: module.homeManager({ formals: ["lib", "pkgs"], ellipsis: true }, ({ pkgs }) => ({
+          nixvim: module.home({ formals: ["lib", "pkgs"], ellipsis: true }, ({ pkgs }) => ({
             imports: [v.inputs.nixvim.homeModules.nixvim],
             programs: {
               nixvim: {

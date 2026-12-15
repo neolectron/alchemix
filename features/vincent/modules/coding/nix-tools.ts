@@ -8,7 +8,7 @@ export default lam(
       flake: {
         modules: {
           homeManager: {
-            codingNixTools: module.homeManager({ formals: ["lib", "pkgs"], ellipsis: true }, ({ pkgs }) => ({
+            codingNixTools: module.home({ formals: ["lib", "pkgs"], ellipsis: true }, ({ pkgs }) => ({
               home: {
                 packages: op(
                   [pkgs.nil, pkgs.nixfmt],

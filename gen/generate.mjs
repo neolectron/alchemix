@@ -288,8 +288,8 @@ const genAllOptions = () => {
   }
   let s = header(`the pinned option trees and the options of ${files.map((f) => f.replace(/\.json\.gz$/, "")).join(", ")}`);
   s += `import type { DarwinConfig } from "./darwin.ts";\nimport type { HomeConfig } from "./home.ts";\nimport type { NixosConfig } from "./nixos.ts";\n`;
-  s += `import type { Group, In, Module, NixApply, Package, Str } from "../src/nix.ts";\n`;
-  s += `/** A home-manager module (home-manager.users.<name>), typed by \`Home\`. */\ntype HomeModule = Module<Home> | NixApply;\n`;
+  s += `import type { ClassModule, Group, In, Module, Package, Str } from "../src/nix.ts";\n`;
+  s += `/** A home-manager module (home-manager.users.<name>), typed by \`Home\`. */\ntype HomeModule = Module<Home> | ClassModule<"homeManager">;\n`;
   for (const [which, typeName, base, prefix] of [["nixos", "Nixos", "NixosConfig", "N"], ["home", "Home", "HomeConfig", "H"], ["darwin", "Darwin", "DarwinConfig", "D"]]) {
     const baseShape = JSON.parse(fs.readFileSync(path.join(OUT, "shape", `base-${which}.json`), "utf8"));
     const { body, aliases, count } = emitTree(trees[which], prefix, { shape: baseShape, base });
@@ -352,7 +352,7 @@ const genFlakes = () => {
     Object.assign(lock[name], info);
     flakesT += `  readonly ${key(name)}: { ${info.packages.map((p) => `readonly ${key(p)}: Package;`).join(" ")} };\n`;
     const mods = (cls, list) => `{ ${[...new Set(list)].map((m) => `readonly ${key(m)}: FlakeModule<"${cls}">;`).join(" ")} }`;
-    modulesT += `  readonly ${key(name)}: { readonly nixos: ${mods("nixos", info.nixos)}; readonly homeManager: ${mods("homeManager", info.homeManager)} };\n`;
+    modulesT += `  readonly ${key(name)}: { readonly nixos: ${mods("nixos", info.nixos)}; readonly homeManager: ${mods("homeManager", info.homeManager)}; readonly darwin: ${mods("darwin", info.darwin)} };\n`;
     const cfgs = (list) => `{ ${list.map((c) => `readonly ${key(c)}: true;`).join(" ")} }`;
     configsT += `  readonly ${key(name)}: { readonly nixos: ${cfgs(info.nixosConfigurations)}; readonly darwin: ${cfgs(info.darwinConfigurations)}; readonly home: ${cfgs(info.homeConfigurations)} };\n`;
   }

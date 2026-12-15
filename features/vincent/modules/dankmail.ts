@@ -8,7 +8,7 @@ export default lam(
       flake: {
         modules: {
           homeManager: {
-            dankmail: module.homeManager({ formals: ["pkgs"], ellipsis: true }, ({ pkgs }) =>
+            dankmail: module.home({ formals: ["pkgs"], ellipsis: true }, ({ pkgs }) =>
               letIn(
                 [
                   [

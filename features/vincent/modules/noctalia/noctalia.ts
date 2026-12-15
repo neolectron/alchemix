@@ -8,7 +8,7 @@ export default lam(
       flake: {
         modules: {
           homeManager: {
-            noctalia: module.homeManager({ formals: ["config"], ellipsis: true }, ({ config }) => ({
+            noctalia: module.home({ formals: ["config"], ellipsis: true }, ({ config }) => ({
               imports: [v.inputs.noctalia.homeModules.default],
               programs: {
                 "noctalia-shell": {

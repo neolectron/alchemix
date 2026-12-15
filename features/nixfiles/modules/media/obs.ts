@@ -19,7 +19,7 @@ export default lam(
     flake: {
       modules: {
         homeManager: {
-          obs: module.homeManager({ formals: ["lib", "pkgs"], ellipsis: true }, ({ pkgs }) =>
+          obs: module.home({ formals: ["lib", "pkgs"], ellipsis: true }, ({ pkgs }) =>
             letIn(
               [
                 [

@@ -5,7 +5,7 @@ export default {
   flake: {
     modules: {
       homeManager: {
-        "gnome-apps": module.homeManager({ formals: ["pkgs"], ellipsis: true }, ({ pkgs }) => ({
+        "gnome-apps": module.home({ formals: ["pkgs"], ellipsis: true }, ({ pkgs }) => ({
           home: {
             packages: [
               pkgs.nautilus,

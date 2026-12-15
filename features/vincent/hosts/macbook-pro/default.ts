@@ -28,13 +28,13 @@ export default lam(
                 v.darwin.libreoffice,
                 v.darwin.kdenlive,
                 v.inputs["home-manager-darwin"].darwinModules["home-manager"],
-                module.darwin({
+                module.darwin(() => ({
                   "home-manager": {
                     backupFileExtension: "hm-backup",
                     useGlobalPkgs: true,
                     useUserPackages: true,
                     users: {
-                      [dyn(nix`${v.username}`)]: module.homeManager({
+                      [dyn(nix`${v.username}`)]: module.home(() => ({
                         home: {
                           homeDirectory: nix`/Users/${v.username}`,
                           stateVersion: "25.11",
@@ -71,10 +71,10 @@ export default lam(
                           v.hm.kdenlive,
                           v.hm.openPencil,
                         ],
-                      }),
+                      })),
                     },
                   },
-                }),
+                })),
               ],
             }),
           },

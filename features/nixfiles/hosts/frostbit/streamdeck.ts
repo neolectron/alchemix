@@ -17,7 +17,9 @@ export default lam(
     {
       flake: {
         modules: {
-          nixos: { "frostbit-streamdeck": module.nixos({ services: { udev: { packages: [v.rules] } } }) },
+          nixos: {
+            "frostbit-streamdeck": module.nixos(() => ({ services: { udev: { packages: [v.rules] } } })),
+          },
         },
         packages: { "x86_64-linux": { "frostbit-streamdeck-udev-rules": v.rules } },
       },

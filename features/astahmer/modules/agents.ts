@@ -25,18 +25,16 @@ export default lam(
       flake: {
         modules: {
           homeManager: {
-            agents: module.homeManager(
-              { formals: ["config", "lib", "pkgs"], ellipsis: true },
-              ({ config, pkgs }) =>
-                letIn(
+            agents: module.home({ formals: ["config", "lib", "pkgs"], ellipsis: true }, ({ config, pkgs }) =>
+              letIn(
+                [
                   [
-                    [
-                      "agentsWithSkillOverlays",
-                      call(
-                        v.pkgs.runCommandLocal,
-                        "agents-with-overlays",
-                        {},
-                        nix`        mkdir -p "$out/skills"
+                    "agentsWithSkillOverlays",
+                    call(
+                      v.pkgs.runCommandLocal,
+                      "agents-with-overlays",
+                      {},
+                      nix`        mkdir -p "$out/skills"
         cp "${v.inputs.agents}/AGENTS.md" "$out/AGENTS.md"
         cp -R --no-preserve=mode "${v.inputs.agents}/.agents/skills/." "$out/skills/"
 
@@ -72,111 +70,108 @@ EFFECT_SECTION
         # no longer duplicates or removes them.
         cp -R --no-preserve=mode "${v.localAgentsSrc}/." "$out/"
 `,
-                      ),
-                    ],
-                    [
-                      "cursorMcp",
-                      op(v.cursorMcpBase, "//", {
-                        mcpServers: ifElse(
-                          v.executorEnabled,
-                          call(
-                            v.lib.mapAttrs,
-                            lam(
-                              "_",
-                              lam(
-                                "server",
-                                op(v.server, "//", {
-                                  env: op(selOr(v.server, ["env"], {}), "//", {
-                                    EXECUTOR_SCOPE_DIR: v.executorScopeDir,
-                                  }),
-                                }),
-                              ),
-                            ),
-                            v.cursorMcpBase.mcpServers,
-                          ),
-                          call(v.builtins.removeAttrs, v.cursorMcpBase.mcpServers, ["executor"]),
-                        ),
-                      }),
-                    ],
-                    [
-                      "cursorMcpBase",
-                      call(v.builtins.fromJSON, call(v.builtins.readFile, source("assets/.cursor/mcp.json"))),
-                    ],
-                    ["executorDir", nix`${config.home.homeDirectory}/.executor`],
-                    ["executorScopeDir", v.executorDir],
-                    ["localAgentsSrc", call(v.lib.cleanSource, source("assets/.agents"))],
-                    [
-                      "opencodeBase",
-                      call(
-                        v.builtins.fromJSON,
-                        call(v.builtins.readFile, source("assets/.config/opencode/opencode.json")),
-                      ),
-                    ],
-                    [
-                      "opencodeConfig",
-                      op(v.opencodeBase, "//", {
-                        mcp: ifElse(
-                          v.executorEnabled,
-                          call(
-                            v.lib.mapAttrs,
-                            lam(
-                              "_",
-                              lam(
-                                "server",
-                                op(v.server, "//", {
-                                  env: op(selOr(v.server, ["env"], {}), "//", {
-                                    EXECUTOR_SCOPE_DIR: v.executorScopeDir,
-                                  }),
-                                }),
-                              ),
-                            ),
-                            v.opencodeBase.mcp,
-                          ),
-                          call(v.builtins.removeAttrs, v.opencodeBase.mcp, ["executor"]),
-                        ),
-                      }),
-                    ],
-                    ["opencodeConfigJson", toJSON(v.opencodeConfig)],
-                    [
-                      "packages",
-                      sel(v.inputs, "self", "packages", nix`${v.pkgs.stdenv.hostPlatform.system}`),
-                    ],
-                    [
-                      "vscodeMcp",
-                      op(v.vscodeMcpBase, "//", {
-                        servers: ifElse(
-                          v.executorEnabled,
-                          call(
-                            v.lib.mapAttrs,
-                            lam(
-                              "_",
-                              lam(
-                                "server",
-                                op(v.server, "//", {
-                                  env: op(selOr(v.server, ["env"], {}), "//", {
-                                    EXECUTOR_SCOPE_DIR: v.executorScopeDir,
-                                  }),
-                                }),
-                              ),
-                            ),
-                            v.vscodeMcpBase.servers,
-                          ),
-                          call(v.builtins.removeAttrs, v.vscodeMcpBase.servers, ["executor"]),
-                        ),
-                      }),
-                    ],
-                    [
-                      "vscodeMcpBase",
-                      call(v.builtins.fromJSON, call(v.builtins.readFile, source("assets/vscode/mcp.json"))),
-                    ],
+                    ),
                   ],
-                  {
-                    home: {
-                      activation: {
-                        opencodeConfig: call(
-                          v.lib.hm.dag.entryAfter,
-                          ["writeBoundary"],
-                          nix`        config_file="${config.home.homeDirectory}/.config/opencode/opencode.json"
+                  [
+                    "cursorMcp",
+                    op(v.cursorMcpBase, "//", {
+                      mcpServers: ifElse(
+                        v.executorEnabled,
+                        call(
+                          v.lib.mapAttrs,
+                          lam(
+                            "_",
+                            lam(
+                              "server",
+                              op(v.server, "//", {
+                                env: op(selOr(v.server, ["env"], {}), "//", {
+                                  EXECUTOR_SCOPE_DIR: v.executorScopeDir,
+                                }),
+                              }),
+                            ),
+                          ),
+                          v.cursorMcpBase.mcpServers,
+                        ),
+                        call(v.builtins.removeAttrs, v.cursorMcpBase.mcpServers, ["executor"]),
+                      ),
+                    }),
+                  ],
+                  [
+                    "cursorMcpBase",
+                    call(v.builtins.fromJSON, call(v.builtins.readFile, source("assets/.cursor/mcp.json"))),
+                  ],
+                  ["executorDir", nix`${config.home.homeDirectory}/.executor`],
+                  ["executorScopeDir", v.executorDir],
+                  ["localAgentsSrc", call(v.lib.cleanSource, source("assets/.agents"))],
+                  [
+                    "opencodeBase",
+                    call(
+                      v.builtins.fromJSON,
+                      call(v.builtins.readFile, source("assets/.config/opencode/opencode.json")),
+                    ),
+                  ],
+                  [
+                    "opencodeConfig",
+                    op(v.opencodeBase, "//", {
+                      mcp: ifElse(
+                        v.executorEnabled,
+                        call(
+                          v.lib.mapAttrs,
+                          lam(
+                            "_",
+                            lam(
+                              "server",
+                              op(v.server, "//", {
+                                env: op(selOr(v.server, ["env"], {}), "//", {
+                                  EXECUTOR_SCOPE_DIR: v.executorScopeDir,
+                                }),
+                              }),
+                            ),
+                          ),
+                          v.opencodeBase.mcp,
+                        ),
+                        call(v.builtins.removeAttrs, v.opencodeBase.mcp, ["executor"]),
+                      ),
+                    }),
+                  ],
+                  ["opencodeConfigJson", toJSON(v.opencodeConfig)],
+                  ["packages", sel(v.inputs, "self", "packages", nix`${v.pkgs.stdenv.hostPlatform.system}`)],
+                  [
+                    "vscodeMcp",
+                    op(v.vscodeMcpBase, "//", {
+                      servers: ifElse(
+                        v.executorEnabled,
+                        call(
+                          v.lib.mapAttrs,
+                          lam(
+                            "_",
+                            lam(
+                              "server",
+                              op(v.server, "//", {
+                                env: op(selOr(v.server, ["env"], {}), "//", {
+                                  EXECUTOR_SCOPE_DIR: v.executorScopeDir,
+                                }),
+                              }),
+                            ),
+                          ),
+                          v.vscodeMcpBase.servers,
+                        ),
+                        call(v.builtins.removeAttrs, v.vscodeMcpBase.servers, ["executor"]),
+                      ),
+                    }),
+                  ],
+                  [
+                    "vscodeMcpBase",
+                    call(v.builtins.fromJSON, call(v.builtins.readFile, source("assets/vscode/mcp.json"))),
+                  ],
+                ],
+                {
+                  home: {
+                    activation: {
+                      opencodeConfig: call(
+                        v.lib.hm.dag.entryAfter,
+                        ["writeBoundary"],
+                        nix`        config_file="${config.home.homeDirectory}/.config/opencode/opencode.json"
         candidate_config="$config_file.next.$$"
         current_sorted="$config_file.current.sorted"
         candidate_sorted="$candidate_config.sorted"
@@ -211,41 +206,38 @@ OPENCODE_CONFIG_EOF
 
         ${pkgs.coreutils}/bin/rm -f "$candidate_config" "$current_sorted" "$candidate_sorted"
 `,
+                      ),
+                    },
+                    file: {
+                      ".agents": { source: v.agentsWithSkillOverlays },
+                      ".claude/CLAUDE.md": { source: nix`${v.agentsWithSkillOverlays}/AGENTS.md` },
+                      ".claude/settings.json": { source: source("assets/.claude/settings.json") },
+                      ".codex/AGENTS.md": { source: nix`${v.agentsWithSkillOverlays}/AGENTS.md` },
+                      ".config/opencode/AGENTS.md": { source: nix`${v.agentsWithSkillOverlays}/AGENTS.md` },
+                      ".copilot/instructions/copilot.instructions.md": {
+                        source: nix`${v.agentsWithSkillOverlays}/AGENTS.md`,
+                      },
+                      ".copilot/skills": {
+                        source: call(
+                          v.config.lib.file.mkOutOfStoreSymlink,
+                          nix`${config.home.homeDirectory}/.agents/skills`,
                         ),
                       },
-                      file: {
-                        ".agents": { source: v.agentsWithSkillOverlays },
-                        ".claude/CLAUDE.md": { source: nix`${v.agentsWithSkillOverlays}/AGENTS.md` },
-                        ".claude/settings.json": { source: source("assets/.claude/settings.json") },
-                        ".codex/AGENTS.md": { source: nix`${v.agentsWithSkillOverlays}/AGENTS.md` },
-                        ".config/opencode/AGENTS.md": { source: nix`${v.agentsWithSkillOverlays}/AGENTS.md` },
-                        ".copilot/instructions/copilot.instructions.md": {
-                          source: nix`${v.agentsWithSkillOverlays}/AGENTS.md`,
-                        },
-                        ".copilot/skills": {
-                          source: call(
-                            v.config.lib.file.mkOutOfStoreSymlink,
-                            nix`${config.home.homeDirectory}/.agents/skills`,
-                          ),
-                        },
-                        ".cursor/mcp.json": { text: toJSON(v.cursorMcp) },
-                        ".cursor/rules": { source: source("assets/.cursor/rules") },
-                        ".executor/executor.jsonc": { source: source("assets/executor/executor.jsonc") },
-                        ".executor/setup.ts": {
-                          executable: true,
-                          source: source("assets/executor/setup.ts"),
-                        },
-                        ".local/bin/cursor": {
-                          executable: true,
-                          text: '#!/usr/bin/env bash\nset -euo pipefail\nexec "$HOME/.local/bin/cursor-agent" "$@"\n',
-                        },
-                        ".vscode/mcp.json": { text: toJSON(v.vscodeMcp) },
-                        "Library/Application Support/Code/User/mcp.json": { text: toJSON(v.vscodeMcp) },
+                      ".cursor/mcp.json": { text: toJSON(v.cursorMcp) },
+                      ".cursor/rules": { source: source("assets/.cursor/rules") },
+                      ".executor/executor.jsonc": { source: source("assets/executor/executor.jsonc") },
+                      ".executor/setup.ts": { executable: true, source: source("assets/executor/setup.ts") },
+                      ".local/bin/cursor": {
+                        executable: true,
+                        text: '#!/usr/bin/env bash\nset -euo pipefail\nexec "$HOME/.local/bin/cursor-agent" "$@"\n',
                       },
-                      sessionVariables: { CODEX_HOME: nix`${config.home.homeDirectory}/.codex` },
+                      ".vscode/mcp.json": { text: toJSON(v.vscodeMcp) },
+                      "Library/Application Support/Code/User/mcp.json": { text: toJSON(v.vscodeMcp) },
                     },
+                    sessionVariables: { CODEX_HOME: nix`${config.home.homeDirectory}/.codex` },
                   },
-                ),
+                },
+              ),
             ),
           },
         },

@@ -50,18 +50,19 @@ test("the TypeScript-only workstation evaluates to a NixOS system, with the valu
   expect(v.systemd).toBe(true);
 }, 600_000);
 
-test("typed modules catch wrong options and values: niri's, home-manager's, NixOS's, reads, packages", () => {
+test("typed modules catch wrong options and values (niri's, home-manager's, NixOS's), reads, packages, module classes", () => {
   const r = spawnSync("node_modules/.bin/tsc", ["--runExternalCode", "--noEmit", "--pretty", "false", "-p", "test/types"], {
     cwd: ROOT,
     encoding: "utf8",
   });
   const errors = r.stdout.split("\n").filter((l) => l.startsWith("test/types/typed-bad.ts("));
-  expect(errors).toHaveLength(7);
-  expect(errors[0]).toMatch(/\(6,\d+\): error TS2561: .*'settigs' does not exist/);
-  expect(errors[1]).toMatch(/\(8,\d+\): error TS2551: Property 'homeDirectorz' does not exist/);
-  expect(errors[2]).toMatch(/\(10,\d+\): error TS2322: Type 'NixExpr<string>' is not assignable to type 'In<boolean>/);
-  expect(errors[3]).toMatch(/\(12,\d+\): error TS2551: Property 'ghosttyy' does not exist on type 'Pkgs'\. Did you mean 'ghostty'\?/);
-  expect(errors[4]).toMatch(/\(17,\d+\): error TS2345: Argument of type '"yes"' is not assignable to parameter of type 'In<boolean>/);
-  expect(errors[5]).toMatch(/\(19,\d+\): error TS2561: .*'enabel' does not exist/);
-  expect(errors[6]).toMatch(/\(24,\d+\): error TS2345: Argument of type '"vim"' is not assignable/);
+  expect(errors).toHaveLength(8);
+  expect(errors[0]).toMatch(/\(7,\d+\): error TS2561: .*'settigs' does not exist/);
+  expect(errors[1]).toMatch(/\(9,\d+\): error TS2551: Property 'homeDirectorz' does not exist/);
+  expect(errors[2]).toMatch(/\(11,\d+\): error TS2322: Type 'NixExpr<string>' is not assignable to type 'In<boolean>/);
+  expect(errors[3]).toMatch(/\(13,\d+\): error TS2551: Property 'ghosttyy' does not exist on type 'Pkgs'\. Did you mean 'ghostty'\?/);
+  expect(errors[4]).toMatch(/\(18,\d+\): error TS2345: Argument of type '"yes"' is not assignable to parameter of type 'In<boolean>/);
+  expect(errors[5]).toMatch(/\(20,\d+\): error TS2561: .*'enabel' does not exist/);
+  expect(errors[6]).toMatch(/\(25,\d+\): error TS2345: Argument of type '"vim"' is not assignable/);
+  expect(errors[7]).toMatch(/\(29,\d+\): error TS2322: Type 'ClassModule<"homeManager">' is not assignable to type 'ClassModule<"nixos">'/);
 });

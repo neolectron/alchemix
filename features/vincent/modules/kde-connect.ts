@@ -8,7 +8,7 @@ export default lam(
       flake: {
         modules: {
           homeManager: {
-            kdeConnect: module.homeManager({ formals: ["pkgs"], ellipsis: true }, ({ pkgs }) => ({
+            kdeConnect: module.home({ formals: ["pkgs"], ellipsis: true }, ({ pkgs }) => ({
               home: { packages: [v.pkgs.kdePackages["kdeconnect-kde"]] },
             })),
           },

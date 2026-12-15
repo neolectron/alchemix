@@ -24,7 +24,7 @@ export default lam(
       flake: {
         modules: {
           homeManager: {
-            shiftshift: module.homeManager(
+            shiftshift: module.home(
               { formals: ["config", "lib", "pkgs"], ellipsis: true },
               ({ config, pkgs }) =>
                 letIn(

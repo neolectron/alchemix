@@ -22,7 +22,7 @@ export default lam(
       flake: {
         modules: {
           homeManager: {
-            terminal: module.homeManager({ formals: ["lib", "pkgs"], ellipsis: true }, ({ pkgs }) =>
+            terminal: module.home({ formals: ["lib", "pkgs"], ellipsis: true }, ({ pkgs }) =>
               letIn(
                 [
                   [

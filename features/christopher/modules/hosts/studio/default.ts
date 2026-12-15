@@ -29,13 +29,13 @@ export default lam(
               v.darwin.theme,
               v.darwin.studioConfiguration,
               v.inputs["home-manager"].darwinModules["home-manager"],
-              module.darwin({
+              module.darwin(() => ({
                 "home-manager": {
                   backupFileExtension: "backup",
                   useGlobalPkgs: true,
                   useUserPackages: true,
                   users: {
-                    [dyn(nix`${v.username}`)]: module.homeManager({
+                    [dyn(nix`${v.username}`)]: module.home(() => ({
                       imports: [
                         v.hm.christopher,
                         v.hm.ai,
@@ -46,14 +46,14 @@ export default lam(
                         v.hm.terminal,
                         v.hm.theme,
                         v.hm.security,
-                        module.homeManager({ formals: ["lib"], ellipsis: true }, () => ({
+                        module.home({ formals: ["lib"], ellipsis: true }, () => ({
                           launchd: { agents: { "pass-cli-ssh-agent": { enable: mkForce(false) } } },
                         })),
                       ],
-                    }),
+                    })),
                   },
                 },
-              }),
+              })),
             ],
           }),
         },

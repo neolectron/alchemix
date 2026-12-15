@@ -8,7 +8,7 @@ export default lam(
       flake: {
         modules: {
           homeManager: {
-            nixosShell: module.homeManager({ formals: [], ellipsis: true }, () => ({
+            nixosShell: module.home({ formals: [], ellipsis: true }, () => ({
               home: {
                 shellAliases: {
                   "nixos-switch": nix`sudo nixos-rebuild switch --flake "$NH_FLAKE#${v.config.nixfiles.nixosHostName}"`,

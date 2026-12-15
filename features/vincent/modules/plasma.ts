@@ -8,7 +8,7 @@ export default lam(
       flake: {
         modules: {
           homeManager: {
-            plasma: module.homeManager({ formals: ["pkgs"], ellipsis: true }, ({ pkgs }) => ({
+            plasma: module.home({ formals: ["pkgs"], ellipsis: true }, ({ pkgs }) => ({
               home: { packages: [v.pkgs.kdePackages.kate] },
             })),
           },

@@ -16,10 +16,10 @@ export default lam(
               v.nixos.drydock,
               v.nixos.sunshine,
               v.nixos.homeManager,
-              module.nixos({
+              module.nixos(() => ({
                 fileSystems: { "/": { device: "/dev/disk/by-label/nixos", fsType: "ext4" } },
                 networking: { hostName: v.config.nixfiles.nixosHostName },
-              }),
+              })),
             ],
             specialArgs: { inputs: inherited },
             system: v.config.nixfiles.nixosSystem,

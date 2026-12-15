@@ -5,16 +5,16 @@ import { Resource } from "alchemy/Resource";
 import * as Effect from "effect/Effect";
 import type { PackageName } from "../generated/packages.ts";
 import {
+  type ClassModule,
   type DarwinOptions,
   type FlakeConfiguration,
   type FlakeInput,
-  type FlakeModule,
-  type HomeOptions,
-  type NixApply,
   type NixExpr,
   type NixosOptions,
   type Package,
+  mkDefault,
   pkg,
+  raw,
 } from "./nix.ts";
 import {
   evaluate,
@@ -78,13 +78,15 @@ export interface MachineProps {
    * Modules: typed ones written in TypeScript (`module.nixos(…)`), and
    * modules flakes export, imported as they are (`flakeModules.niri.nixos.niri`).
    */
-  imports?: Array<FlakeModule<"nixos"> | NixApply>;
+  imports?: Array<ClassModule<"nixos"> | ClassModule<"darwin">>;
   /**
-   * home-manager users built into the system (`home-manager.users.<name>`),
-   * as a NixOS configuration does with the home-manager NixOS module (which
-   * must be imported). For a home deployed on its own, use `Nix.Home`.
+   * Users' homes built into the system (`home-manager.users.<name>`): their
+   * home-manager modules (`module.home(…)`, flakes' home modules). The
+   * home-manager NixOS / nix-darwin module is imported for you (pinned,
+   * nix/home-manager.nix), with the system's pkgs and packages in the user's
+   * profile. For a home deployed on its own, use `Nix.Home`.
    */
-  homes?: Record<string, { imports?: Array<FlakeModule<"homeManager"> | NixApply>; config?: HomeOptions }>;
+  homes?: Record<string, ClassModule<"homeManager"> | ReadonlyArray<ClassModule<"homeManager">>>;
   /**
    * Nix secret signing key (`nix key generate-secret`), required with `ssh`.
    * Every closure is signed with it before it is copied, and the machine only
@@ -139,20 +141,27 @@ const systemOf = (props: MachineProps): System =>
 export const currentSystem = (t: Target) =>
   exec(t, "readlink /run/current-system || true").pipe(Effect.map((s) => s.trim()));
 
+const HOME_MANAGER = path.resolve(import.meta.dirname, "..", "nix", "home-manager.nix");
+
 const ownModules = (props: MachineProps) => {
-  const homes =
-    props.homes &&
-    Object.fromEntries(
-      Object.entries(props.homes).map(([user, h]) => [user, { imports: h.imports ?? [], ...h.config }]),
+  const imports: unknown[] = [...(props.imports ?? [])];
+  if (props.homes) {
+    // An adopted configuration brings its own home-manager.
+    if (!props.adopt)
+      imports.unshift(raw(`"\${import ${JSON.stringify(HOME_MANAGER)}}/${isDarwin(systemOf(props)) ? "nix-darwin" : "nixos"}"`));
+    const users = Object.fromEntries(
+      Object.entries(props.homes).map(([user, h]) => [
+        user,
+        { imports: Array.isArray(h) ? h : [h], home: { stateVersion: mkDefault("26.11") } },
+      ]),
     );
-  const config = homes
-    ? { ...props.config, "home-manager": { ...(props.config as Record<string, unknown> | undefined)?.["home-manager"] as object, users: homes } }
-    : props.config;
+    imports.push({ "home-manager": { useGlobalPkgs: mkDefault(true), useUserPackages: mkDefault(true), users } });
+  }
   return inlineModules(
-    config,
+    props.config,
     props.packages?.map((p) => (typeof p === "string" ? pkg(p) : p)),
     ["environment", "systemPackages"],
-    props.imports,
+    imports,
   );
 };
 
@@ -223,18 +232,21 @@ const converge = (
 
 const addressOf = (props: MachineProps) => props.address ?? props.ssh?.host ?? "127.0.0.1";
 
-type MachineOptions<C> = Omit<MachineProps, "config" | "system"> & { config?: C };
+type MachineOptions<C, K extends "nixos" | "darwin"> = Omit<MachineProps, "config" | "system" | "imports"> & {
+  config?: C;
+  imports?: Array<ClassModule<K>>;
+};
 
 /** A NixOS machine whose `config` is typed against NixOS's options. */
 export const NixOS = (
   id: string,
-  props: MachineOptions<NixosOptions> & { system?: "x86_64-linux" | "aarch64-linux" },
+  props: MachineOptions<NixosOptions, "nixos"> & { system?: "x86_64-linux" | "aarch64-linux" },
 ) => Machine(id, { ...props, system: props.system ?? "x86_64-linux" });
 
 /** A Mac whose `config` is typed against nix-darwin's options. */
 export const Darwin = (
   id: string,
-  props: MachineOptions<DarwinOptions> & { system?: "aarch64-darwin" | "x86_64-darwin" },
+  props: MachineOptions<DarwinOptions, "darwin"> & { system?: "aarch64-darwin" | "x86_64-darwin" },
 ) => Machine(id, { ...props, system: props.system ?? "aarch64-darwin" });
 
 /**

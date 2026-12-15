@@ -8,7 +8,7 @@ export default lam(
       flake: {
         modules: {
           homeManager: {
-            herdrRemote: module.homeManager({ formals: ["pkgs"], ellipsis: true }, ({ pkgs }) =>
+            herdrRemote: module.home({ formals: ["pkgs"], ellipsis: true }, ({ pkgs }) =>
               letIn(
                 [
                   [

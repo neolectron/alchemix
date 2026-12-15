@@ -6,7 +6,7 @@ export default lam(
   {
     flake: {
       modules: {
-        darwin: { browser: module.darwin({ homebrew: { casks: ["helium-browser"] } }) },
+        darwin: { browser: module.darwin(() => ({ homebrew: { casks: ["helium-browser"] } })) },
         homeManager: {
           browser: call(v.config.flake.helpers.mkHybrid, {
             linux: lam(

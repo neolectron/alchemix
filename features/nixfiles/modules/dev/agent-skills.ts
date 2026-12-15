@@ -29,7 +29,7 @@ export default lam(
       flake: {
         modules: {
           homeManager: {
-            "agent-skills": module.homeManager(
+            "agent-skills": module.home(
               { formals: ["config", "lib", "pkgs"], ellipsis: true },
               ({ config, pkgs }) =>
                 letIn(

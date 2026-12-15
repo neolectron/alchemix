@@ -31,10 +31,10 @@ export default lam(
       flake: {
         modules: {
           darwin: {
-            terminal: module.darwin({
+            terminal: module.darwin(() => ({
               nixpkgs: { overlays: v.overlays },
               services: { "eternal-terminal": { enable: true } },
-            }),
+            })),
           },
           homeManager: {
             terminal: call(v.helpers.mkHybrid, {

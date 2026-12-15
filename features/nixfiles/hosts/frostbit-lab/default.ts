@@ -26,7 +26,7 @@ export default lam(
                   useGlobalPkgs: true,
                   useUserPackages: true,
                   users: {
-                    [dyn(nix`${v.username}`)]: module.homeManager({
+                    [dyn(nix`${v.username}`)]: module.home(() => ({
                       home: {
                         homeDirectory: nix`/home/${v.username}`,
                         stateVersion: "25.11",
@@ -41,7 +41,7 @@ export default lam(
                           },
                         },
                       },
-                    }),
+                    })),
                   },
                 },
                 i18n: { defaultLocale: "en_US.UTF-8" },

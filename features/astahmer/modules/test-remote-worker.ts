@@ -8,12 +8,9 @@ export default lam(
       flake: {
         modules: {
           homeManager: {
-            testRemoteWorker: module.homeManager(
-              { formals: ["lib", "pkgs"], ellipsis: true },
-              ({ pkgs }) => ({
-                home: { packages: call(v.lib.optionals, v.pkgs.stdenv.hostPlatform.isDarwin, [pkgs.flock]) },
-              }),
-            ),
+            testRemoteWorker: module.home({ formals: ["lib", "pkgs"], ellipsis: true }, ({ pkgs }) => ({
+              home: { packages: call(v.lib.optionals, v.pkgs.stdenv.hostPlatform.isDarwin, [pkgs.flock]) },
+            })),
           },
         },
       },

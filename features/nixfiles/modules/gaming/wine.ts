@@ -7,7 +7,7 @@ export default lam(
     flake: {
       modules: {
         homeManager: {
-          wine: module.homeManager({ formals: ["pkgs"], ellipsis: true }, ({ pkgs }) => ({
+          wine: module.home({ formals: ["pkgs"], ellipsis: true }, ({ pkgs }) => ({
             home: { packages: [v.pkgs.wineWow64Packages.waylandFull, pkgs.winetricks, pkgs.corefonts] },
           })),
         },

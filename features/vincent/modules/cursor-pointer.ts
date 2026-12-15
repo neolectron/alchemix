@@ -8,7 +8,7 @@ export default lam(
       flake: {
         modules: {
           homeManager: {
-            cursorPointer: module.homeManager({ formals: ["lib", "pkgs"], ellipsis: true }, ({ pkgs }) => ({
+            cursorPointer: module.home({ formals: ["lib", "pkgs"], ellipsis: true }, ({ pkgs }) => ({
               gtk: { colorScheme: "dark", enable: true },
               home: {
                 pointerCursor: {

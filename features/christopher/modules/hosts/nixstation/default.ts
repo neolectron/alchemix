@@ -36,12 +36,12 @@ export default lam(
               v.nixos.rodecaster,
               v.nixos.loupedeck,
               v.inputs["home-manager"].nixosModules["home-manager"],
-              module.nixos({
+              module.nixos(() => ({
                 "home-manager": {
                   useGlobalPkgs: true,
                   useUserPackages: true,
                   users: {
-                    [dyn(nix`${v.username}`)]: module.homeManager({
+                    [dyn(nix`${v.username}`)]: module.home(() => ({
                       imports: [
                         v.hm.christopher,
                         v.hm.ai,
@@ -65,10 +65,10 @@ export default lam(
                         v.hm.sound,
                         v.hm.rodecaster,
                       ],
-                    }),
+                    })),
                   },
                 },
-              }),
+              })),
             ],
           }),
         },

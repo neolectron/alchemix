@@ -23,32 +23,30 @@ export default lam(
       flake: {
         modules: {
           homeManager: {
-            t3code: module.homeManager(
-              { formals: ["config", "lib", "pkgs"], ellipsis: true },
-              ({ config, pkgs }) =>
-                letIn(
+            t3code: module.home({ formals: ["config", "lib", "pkgs"], ellipsis: true }, ({ config, pkgs }) =>
+              letIn(
+                [
+                  ["activationLib", call(v.import, path("../lib/activation.nix"), { pkgs: inherited })],
                   [
-                    ["activationLib", call(v.import, path("../lib/activation.nix"), { pkgs: inherited })],
-                    [
-                      "globalSecretConfig",
-                      nix`${config.home.homeDirectory}/.config/nixfiles/assets/secret/global.json`,
-                    ],
-                    ["openCode2Bin", nix`${config.home.homeDirectory}/.nix-profile/bin/opencode2`],
-                    ["openCodeBin", nix`${config.home.homeDirectory}/.nix-profile/bin/opencode`],
-                    ["projectSecretConfig", nix`${config.home.homeDirectory}/.config/nixfiles/.secret.json`],
-                    [
-                      "secret",
-                      sel(v.inputs, "self", "packages", nix`${v.pkgs.stdenv.hostPlatform.system}`, "secret"),
-                    ],
-                    ["secretBin", nix`${v.secret}/bin/secret`],
+                    "globalSecretConfig",
+                    nix`${config.home.homeDirectory}/.config/nixfiles/assets/secret/global.json`,
                   ],
-                  {
-                    home: {
-                      activation: {
-                        t3codeSeedProviderInstances: call(
-                          v.lib.hm.dag.entryAfter,
-                          ["writeBoundary"],
-                          nix`. ${v.activationLib}
+                  ["openCode2Bin", nix`${config.home.homeDirectory}/.nix-profile/bin/opencode2`],
+                  ["openCodeBin", nix`${config.home.homeDirectory}/.nix-profile/bin/opencode`],
+                  ["projectSecretConfig", nix`${config.home.homeDirectory}/.config/nixfiles/.secret.json`],
+                  [
+                    "secret",
+                    sel(v.inputs, "self", "packages", nix`${v.pkgs.stdenv.hostPlatform.system}`, "secret"),
+                  ],
+                  ["secretBin", nix`${v.secret}/bin/secret`],
+                ],
+                {
+                  home: {
+                    activation: {
+                      t3codeSeedProviderInstances: call(
+                        v.lib.hm.dag.entryAfter,
+                        ["writeBoundary"],
+                        nix`. ${v.activationLib}
 nixfiles_step t3codeSeedProviderInstances seed 120s ${pkgs.coreutils}/bin/env \\
   "SECRET_BIN=${v.secretBin}" \\
   "PROJECT_SECRET_CONFIG=${v.projectSecretConfig}" \\
@@ -58,11 +56,11 @@ nixfiles_step t3codeSeedProviderInstances seed 120s ${pkgs.coreutils}/bin/env \\
   "T3CODE_SETTINGS_SEED_PATH=${source("assets/t3code/settings-seed.json")}" \\
   "${pkgs.nodejs_24}/bin/node" "${source("assets/t3code/seed-provider-instances.mjs")}"
 `,
-                        ),
-                      },
+                      ),
                     },
                   },
-                ),
+                },
+              ),
             ),
           },
         },

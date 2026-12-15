@@ -8,7 +8,7 @@ export default lam(
       flake: {
         modules: {
           homeManager: {
-            direnv: module.homeManager({ formals: [], ellipsis: true }, () => ({
+            direnv: module.home({ formals: [], ellipsis: true }, () => ({
               programs: {
                 direnv: {
                   config: { global: { hide_env_diff: true, warn_timeout: "0s" } },

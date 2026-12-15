@@ -19,7 +19,7 @@ export default lam(
         checks: { "x86_64-linux": { "keep-awake-mcp": v.package } },
         modules: {
           homeManager: {
-            "keep-awake": module.homeManager({ formals: ["pkgs"], ellipsis: true }, ({ pkgs }) => ({
+            "keep-awake": module.home({ formals: ["pkgs"], ellipsis: true }, ({ pkgs }) => ({
               home: {
                 packages: [call(v.pkgs.callPackage, path("../../packages/keep-awake-mcp/default.nix"), {})],
               },

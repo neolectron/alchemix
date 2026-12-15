@@ -7,7 +7,7 @@ export default lam(
     flake: {
       modules: {
         darwin: {
-          macbookConfiguration: module.darwin({
+          macbookConfiguration: module.darwin(() => ({
             environment: { etc: { "nix-darwin": { source: nix`/Users/${v.username}/nix-config` } } },
             nix: { enable: false },
             nixpkgs: { config: { allowUnfree: true }, hostPlatform: "aarch64-darwin" },
@@ -66,7 +66,7 @@ export default lam(
               stateVersion: 6,
             },
             users: { users: { [dyn(nix`${v.username}`)]: { home: nix`/Users/${v.username}` } } },
-          }),
+          })),
         },
       },
     },

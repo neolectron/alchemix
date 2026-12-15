@@ -7,7 +7,7 @@ export default lam(
     flake: {
       modules: {
         homeManager: {
-          discord: module.homeManager({ formals: ["pkgs"], ellipsis: true }, ({ pkgs }) => ({
+          discord: module.home({ formals: ["pkgs"], ellipsis: true }, ({ pkgs }) => ({
             home: { packages: [pkgs.discord] },
           })),
         },

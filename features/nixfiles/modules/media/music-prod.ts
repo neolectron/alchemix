@@ -7,7 +7,7 @@ export default lam(
     flake: {
       modules: {
         homeManager: {
-          "music-prod": module.homeManager({ formals: ["pkgs"], ellipsis: true }, ({ pkgs }) => ({
+          "music-prod": module.home({ formals: ["pkgs"], ellipsis: true }, ({ pkgs }) => ({
             home: { packages: [pkgs.reaper, pkgs.yabridge, pkgs.yabridgectl] },
           })),
         },

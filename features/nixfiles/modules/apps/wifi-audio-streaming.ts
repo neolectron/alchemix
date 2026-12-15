@@ -7,17 +7,15 @@ export default lam(
     flake: {
       modules: {
         homeManager: {
-          "wifi-audio-streaming": module.homeManager(
-            { formals: ["lib", "pkgs"], ellipsis: true },
-            ({ pkgs }) =>
-              letIn(
+          "wifi-audio-streaming": module.home({ formals: ["lib", "pkgs"], ellipsis: true }, ({ pkgs }) =>
+            letIn(
+              [
                 [
-                  [
-                    "autostart",
-                    call(v.pkgs.writeShellApplication, {
-                      name: "wifi-audio-streaming-autostart",
-                      runtimeInputs: [pkgs.coreutils, pkgs.glib, pkgs.gnugrep],
-                      text: nix`attempt=0
+                  "autostart",
+                  call(v.pkgs.writeShellApplication, {
+                    name: "wifi-audio-streaming-autostart",
+                    runtimeInputs: [pkgs.coreutils, pkgs.glib, pkgs.gnugrep],
+                    text: nix`attempt=0
 while [ "$attempt" -lt 30 ]; do
   if gdbus call --session \\
     --dest org.freedesktop.DBus \\
@@ -32,47 +30,47 @@ done
 
 exec ${getExe(v.package)}
 `,
-                    }),
-                  ],
-                  [
-                    "clientConfig",
-                    call(sel(call(v.pkgs.formats.json, {}), "generate"), "wifi-audio-streaming-config.json", {
-                      app: {
-                        autoConnectClientEnabled: op(
-                          v.config.nixfiles.wifiAudioStreaming.autoConnectIps,
-                          "!=",
-                          [],
-                        ),
-                        autoConnectIntervalSec: 5,
-                        autoConnectIps: v.config.nixfiles.wifiAudioStreaming.autoConnectIps,
-                        autoConnectPromptForKey: false,
-                        autoConnectRetryDelaySec: 10,
-                        autoUpdateCheckEnabled: false,
-                        launchAtStartup: true,
-                        startMinimizedToTray: true,
-                      },
-                      ui: { visualizer: false },
-                    }),
-                  ],
-                  ["isLinux", v.pkgs.stdenv.hostPlatform.isLinux],
-                  [
-                    "package",
-                    sel(
-                      v.inputs,
-                      "self",
-                      "packages",
-                      nix`${v.pkgs.stdenv.hostPlatform.system}`,
-                      "wifi-audio-streaming",
-                    ),
-                  ],
+                  }),
                 ],
-                {
-                  home: { packages: [v.package] },
-                  xdg: {
-                    configFile: mkIf(v.isLinux, {
-                      "autostart/wifiaudiostreaming.desktop": {
-                        force: true,
-                        text: nix`[Desktop Entry]
+                [
+                  "clientConfig",
+                  call(sel(call(v.pkgs.formats.json, {}), "generate"), "wifi-audio-streaming-config.json", {
+                    app: {
+                      autoConnectClientEnabled: op(
+                        v.config.nixfiles.wifiAudioStreaming.autoConnectIps,
+                        "!=",
+                        [],
+                      ),
+                      autoConnectIntervalSec: 5,
+                      autoConnectIps: v.config.nixfiles.wifiAudioStreaming.autoConnectIps,
+                      autoConnectPromptForKey: false,
+                      autoConnectRetryDelaySec: 10,
+                      autoUpdateCheckEnabled: false,
+                      launchAtStartup: true,
+                      startMinimizedToTray: true,
+                    },
+                    ui: { visualizer: false },
+                  }),
+                ],
+                ["isLinux", v.pkgs.stdenv.hostPlatform.isLinux],
+                [
+                  "package",
+                  sel(
+                    v.inputs,
+                    "self",
+                    "packages",
+                    nix`${v.pkgs.stdenv.hostPlatform.system}`,
+                    "wifi-audio-streaming",
+                  ),
+                ],
+              ],
+              {
+                home: { packages: [v.package] },
+                xdg: {
+                  configFile: mkIf(v.isLinux, {
+                    "autostart/wifiaudiostreaming.desktop": {
+                      force: true,
+                      text: nix`[Desktop Entry]
 Type=Application
 Name=WiFi Audio Streaming
 Comment=Start WiFi Audio Streaming at login
@@ -80,23 +78,23 @@ Exec=${getExe(v.autostart)}
 Terminal=false
 X-GNOME-Autostart-enabled=true
 `,
-                      },
-                      "wfas/config.json": { force: true, source: v.clientConfig },
-                    }),
-                    desktopEntries: {
-                      "wifi-audio-streaming": mkIf(v.isLinux, {
-                        categories: ["AudioVideo", "Network"],
-                        comment: "Send or receive audio over the local network",
-                        exec: getExe(v.package),
-                        genericName: "Network audio receiver",
-                        icon: "audio-x-generic",
-                        name: "WiFi Audio Streaming",
-                        terminal: false,
-                      }),
                     },
+                    "wfas/config.json": { force: true, source: v.clientConfig },
+                  }),
+                  desktopEntries: {
+                    "wifi-audio-streaming": mkIf(v.isLinux, {
+                      categories: ["AudioVideo", "Network"],
+                      comment: "Send or receive audio over the local network",
+                      exec: getExe(v.package),
+                      genericName: "Network audio receiver",
+                      icon: "audio-x-generic",
+                      name: "WiFi Audio Streaming",
+                      terminal: false,
+                    }),
                   },
                 },
-              ),
+              },
+            ),
           ),
         },
         nixos: {

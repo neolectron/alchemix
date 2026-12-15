@@ -82,7 +82,7 @@ for (const flake of ["nixfiles", "vincent", "astahmer", "christopher"]) {
       expect(marks.length).toBe(coverage.typeErrors);
       if (flake === "christopher") {
         expect(marks).toHaveLength(1);
-        expect(marks[0]).toMatch(/modules\/features\/sound\.ts: .*'home' does not exist in type 'Module<Darwin>'/);
+        expect(marks[0]).toMatch(/modules\/features\/sound\.ts: .*\{ home: \{ brews: string\[\]; \}; \}' is not assignable to type 'Module<Darwin>'/);
       } else expect(marks).toEqual([]);
     });
 

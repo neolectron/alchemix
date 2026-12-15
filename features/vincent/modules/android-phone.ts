@@ -8,7 +8,7 @@ export default lam(
       flake: {
         modules: {
           homeManager: {
-            androidPhone: module.homeManager({ formals: ["pkgs"], ellipsis: true }, ({ pkgs }) =>
+            androidPhone: module.home({ formals: ["pkgs"], ellipsis: true }, ({ pkgs }) =>
               letIn(
                 [
                   ["cameraService", "android-phone-camera.service"],

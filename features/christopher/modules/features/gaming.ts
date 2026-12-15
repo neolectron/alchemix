@@ -7,7 +7,7 @@ export default lam(
     flake: {
       modules: {
         homeManager: {
-          gaming: module.homeManager({ formals: ["pkgs"], ellipsis: true }, ({ pkgs }) => ({
+          gaming: module.home({ formals: ["pkgs"], ellipsis: true }, ({ pkgs }) => ({
             home: { packages: [pkgs["ankama-launcher"], pkgs.goverlay] },
             programs: {
               mangohud: {

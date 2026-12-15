@@ -23,18 +23,16 @@ export default lam(
       flake: {
         modules: {
           homeManager: {
-            raycastLocalExtensions: module.homeManager(
-              { formals: ["lib", "pkgs"], ellipsis: true },
-              ({ pkgs }) =>
-                letIn(
-                  [["activationLib", call(v.import, path("../lib/activation.nix"), { pkgs: inherited })]],
-                  mkIf(v.pkgs.stdenv.hostPlatform.isDarwin, {
-                    home: {
-                      activation: {
-                        raycastLocalExtensions: call(
-                          v.lib.hm.dag.entryAfter,
-                          ["writeBoundary"],
-                          nix`. ${v.activationLib}
+            raycastLocalExtensions: module.home({ formals: ["lib", "pkgs"], ellipsis: true }, ({ pkgs }) =>
+              letIn(
+                [["activationLib", call(v.import, path("../lib/activation.nix"), { pkgs: inherited })]],
+                mkIf(v.pkgs.stdenv.hostPlatform.isDarwin, {
+                  home: {
+                    activation: {
+                      raycastLocalExtensions: call(
+                        v.lib.hm.dag.entryAfter,
+                        ["writeBoundary"],
+                        nix`. ${v.activationLib}
 destination_base="$HOME/RaycastExtensions"
 for source in "${v.raycastAssets}"/*/; do
   [ -d "$source" ] || continue
@@ -45,11 +43,11 @@ for source in "${v.raycastAssets}"/*/; do
     --chmod=Du+wx,Fu+rwX "$source" "$destination_base/$name/"
 done
 `,
-                        ),
-                      },
+                      ),
                     },
-                  }),
-                ),
+                  },
+                }),
+              ),
             ),
           },
         },

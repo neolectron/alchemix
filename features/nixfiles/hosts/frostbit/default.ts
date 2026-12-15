@@ -103,14 +103,14 @@ export default lam(
                   [
                     v.inputs["nix-index-database"].nixosModules.default,
                     v.inputs["home-manager"].nixosModules["home-manager"],
-                    module.nixos({
+                    module.nixos(() => ({
                       "home-manager": {
                         backupFileExtension: "backup",
                         sharedModules: [v.inputs["nix-index-database"].homeModules["nix-index"]],
                         useGlobalPkgs: true,
                         useUserPackages: true,
                         users: {
-                          [dyn(nix`${v.username}`)]: module.homeManager({
+                          [dyn(nix`${v.username}`)]: module.home(() => ({
                             home: {
                               homeDirectory: nix`/home/${v.username}`,
                               stateVersion: "25.11",
@@ -127,7 +127,7 @@ export default lam(
                                 autoExpire: { enable: true, frequency: "weekly", timestamp: "-14 days" },
                               },
                             },
-                          }),
+                          })),
                         },
                       },
                       system: { stateVersion: "25.11" },
@@ -140,7 +140,7 @@ export default lam(
                           },
                         },
                       },
-                    }),
+                    })),
                   ],
                   "++",
                   call(v.halves, v.nixos),

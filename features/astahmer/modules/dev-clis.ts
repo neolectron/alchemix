@@ -26,257 +26,255 @@ export default lam(
       flake: {
         modules: {
           homeManager: {
-            devClis: module.homeManager(
-              { formals: ["config", "lib", "pkgs"], ellipsis: true },
-              ({ config, pkgs }) =>
-                letIn(
+            devClis: module.home({ formals: ["config", "lib", "pkgs"], ellipsis: true }, ({ config, pkgs }) =>
+              letIn(
+                [
                   [
-                    [
-                      "bundleField",
+                    "bundleField",
+                    lam(
+                      "cli",
                       lam(
-                        "cli",
-                        lam(
-                          "field",
-                          ifElse(op(v.cli.bundle, "==", null), "", sel(v.cli, "bundle", nix`${v.field}`)),
-                        ),
+                        "field",
+                        ifElse(op(v.cli.bundle, "==", null), "", sel(v.cli, "bundle", nix`${v.field}`)),
                       ),
-                    ],
-                    [
-                      "cliPackages",
-                      lam(
-                        "name",
-                        lam(
-                          "cli",
-                          letIn(
-                            [
-                              [
-                                "launcher",
-                                call(v.pkgs.writeShellApplication, {
-                                  name: inherited,
-                                  text: call(v.lib.concatStringsSep, "\n", [
-                                    call(v.settings, v.name, v.cli),
-                                    nix`entry=${call(v.lib.escapeShellArg, v.cli.entry)}`,
-                                    nix`update_env=${call(v.envName, v.name)}_UPDATE_COMMAND`,
-                                    nix`track_ref=${call(v.lib.escapeShellArg, call(v.trackRef, v.cli))}`,
-                                    nix`repo_git=${call(v.lib.escapeShellArg, ifElse(op(v.cli.repo, "==", null), "", nix`${call(v.expandHome, v.cli.repo)}/.git`))}`,
-                                    nix`hint_stamp=${call(v.lib.escapeShellArg, nix`${config.xdg.stateHome}/dev-clis/${v.name}.behind`)}`,
-                                    nix`git_bin=${pkgs.git}/bin/git`,
-                                    nix`bundle_entry=${call(v.lib.escapeShellArg, call(v.bundleField, v.cli, "entry"))}`,
-                                    nix`bundle_stamp=${call(v.lib.escapeShellArg, call(v.bundleField, v.cli, "stamp"))}`,
-                                    nix`source_env=${call(v.envName, v.name)}_SOURCE`,
-                                    call(v.builtins.readFile, source("assets/dev-clis/common.sh")),
-                                    call(v.builtins.readFile, source("assets/dev-clis/launcher.sh")),
-                                  ]),
-                                }),
-                              ],
-                              [
-                                "update",
-                                call(v.pkgs.writeShellApplication, {
-                                  name: nix`${v.name}-update`,
-                                  text: call(v.lib.concatStringsSep, "\n", [
-                                    call(v.settings, v.name, v.cli),
-                                    nix`repo=${call(v.lib.escapeShellArg, ifElse(op(v.cli.repo, "==", null), "", call(v.expandHome, v.cli.repo)))}`,
-                                    nix`track=${call(v.lib.escapeShellArg, ifElse(op(v.cli.track, "==", null), "", v.cli.track))}`,
-                                    nix`launcher=${v.launcher}/bin/${v.name}`,
-                                    nix`completion_args=(${call(v.lib.escapeShellArgs, v.cli.completions)})`,
-                                    nix`completion_dir=${call(v.lib.escapeShellArg, v.completionDir)}`,
-                                    nix`build=${call(v.lib.escapeShellArg, ifElse(op(v.cli.build, "==", null), "", v.cli.build))}`,
-                                    nix`bundle_build=${call(v.lib.escapeShellArg, call(v.bundleField, v.cli, "build"))}`,
-                                    nix`bundle_stamp=${call(v.lib.escapeShellArg, call(v.bundleField, v.cli, "stamp"))}`,
-                                    nix`bundle_log=${call(v.lib.escapeShellArg, nix`${config.xdg.stateHome}/dev-clis/${v.name}-bundle.log`)}`,
-                                    call(v.builtins.readFile, source("assets/dev-clis/common.sh")),
-                                    call(v.builtins.readFile, source("assets/dev-clis/update.sh")),
-                                  ]),
-                                }),
-                              ],
-                            ],
-                            [v.launcher, v.update],
-                          ),
-                        ),
-                      ),
-                    ],
-                    ["completionDir", nix`${config.xdg.stateHome}/dev-clis/zsh`],
-                    [
-                      "envName",
-                      lam("name", call(v.lib.toUpper, call(v.lib.replaceStrings, ["-"], ["_"], v.name))),
-                    ],
-                    [
-                      "expandHome",
-                      lam(
-                        "path",
-                        ifElse(
-                          call(v.lib.hasPrefix, "~/", v.path),
-                          op(v.home, "+", call(v.lib.removePrefix, "~", v.path)),
-                          v.path,
-                        ),
-                      ),
-                    ],
-                    ["home", config.home.homeDirectory],
-                    [
-                      "settings",
-                      lam(
-                        "name",
-                        lam(
-                          "cli",
-                          call(v.lib.concatStringsSep, "\n", [
-                            nix`name=${call(v.lib.escapeShellArg, v.name)}`,
-                            nix`default_checkout=${call(v.lib.escapeShellArg, call(v.expandHome, v.cli.checkout))}`,
-                            nix`checkout_env=${ifElse(op(v.cli.checkoutEnv, "==", null), nix`${call(v.envName, v.name)}_CHECKOUT`, v.cli.checkoutEnv)}`,
-                            nix`fallback_node=${pkgs.nodejs_24}/bin/node`,
-                            nix`fallback_node_major=${call(v.lib.versions.major, v.pkgs.nodejs_24.version)}`,
-                          ]),
-                        ),
-                      ),
-                    ],
-                    [
-                      "trackRef",
+                    ),
+                  ],
+                  [
+                    "cliPackages",
+                    lam(
+                      "name",
                       lam(
                         "cli",
                         letIn(
                           [
                             [
-                              "parts",
-                              ifElse(
-                                op(v.cli.track, "==", null),
-                                null,
-                                call(v.builtins.match, "([^@]+)@([^@]+)", v.cli.track),
-                              ),
+                              "launcher",
+                              call(v.pkgs.writeShellApplication, {
+                                name: inherited,
+                                text: call(v.lib.concatStringsSep, "\n", [
+                                  call(v.settings, v.name, v.cli),
+                                  nix`entry=${call(v.lib.escapeShellArg, v.cli.entry)}`,
+                                  nix`update_env=${call(v.envName, v.name)}_UPDATE_COMMAND`,
+                                  nix`track_ref=${call(v.lib.escapeShellArg, call(v.trackRef, v.cli))}`,
+                                  nix`repo_git=${call(v.lib.escapeShellArg, ifElse(op(v.cli.repo, "==", null), "", nix`${call(v.expandHome, v.cli.repo)}/.git`))}`,
+                                  nix`hint_stamp=${call(v.lib.escapeShellArg, nix`${config.xdg.stateHome}/dev-clis/${v.name}.behind`)}`,
+                                  nix`git_bin=${pkgs.git}/bin/git`,
+                                  nix`bundle_entry=${call(v.lib.escapeShellArg, call(v.bundleField, v.cli, "entry"))}`,
+                                  nix`bundle_stamp=${call(v.lib.escapeShellArg, call(v.bundleField, v.cli, "stamp"))}`,
+                                  nix`source_env=${call(v.envName, v.name)}_SOURCE`,
+                                  call(v.builtins.readFile, source("assets/dev-clis/common.sh")),
+                                  call(v.builtins.readFile, source("assets/dev-clis/launcher.sh")),
+                                ]),
+                              }),
+                            ],
+                            [
+                              "update",
+                              call(v.pkgs.writeShellApplication, {
+                                name: nix`${v.name}-update`,
+                                text: call(v.lib.concatStringsSep, "\n", [
+                                  call(v.settings, v.name, v.cli),
+                                  nix`repo=${call(v.lib.escapeShellArg, ifElse(op(v.cli.repo, "==", null), "", call(v.expandHome, v.cli.repo)))}`,
+                                  nix`track=${call(v.lib.escapeShellArg, ifElse(op(v.cli.track, "==", null), "", v.cli.track))}`,
+                                  nix`launcher=${v.launcher}/bin/${v.name}`,
+                                  nix`completion_args=(${call(v.lib.escapeShellArgs, v.cli.completions)})`,
+                                  nix`completion_dir=${call(v.lib.escapeShellArg, v.completionDir)}`,
+                                  nix`build=${call(v.lib.escapeShellArg, ifElse(op(v.cli.build, "==", null), "", v.cli.build))}`,
+                                  nix`bundle_build=${call(v.lib.escapeShellArg, call(v.bundleField, v.cli, "build"))}`,
+                                  nix`bundle_stamp=${call(v.lib.escapeShellArg, call(v.bundleField, v.cli, "stamp"))}`,
+                                  nix`bundle_log=${call(v.lib.escapeShellArg, nix`${config.xdg.stateHome}/dev-clis/${v.name}-bundle.log`)}`,
+                                  call(v.builtins.readFile, source("assets/dev-clis/common.sh")),
+                                  call(v.builtins.readFile, source("assets/dev-clis/update.sh")),
+                                ]),
+                              }),
                             ],
                           ],
-                          ifElse(
-                            op(op(v.parts, "==", null), "||", op(v.cli.repo, "==", null)),
-                            "",
-                            nix`refs/remotes/${call(v.builtins.elemAt, v.parts, 1)}/${call(v.builtins.elemAt, v.parts, 0)}`,
-                          ),
+                          [v.launcher, v.update],
                         ),
                       ),
-                    ],
-                    [
-                      "withCompletions",
-                      call(
-                        v.lib.filterAttrs,
-                        lam("_", lam("cli", op(v.cli.completions, "!=", []))),
-                        config.devClis,
-                      ),
-                    ],
+                    ),
                   ],
-                  {
-                    config: {
-                      home: {
-                        packages: call(
-                          v.lib.concatLists,
-                          call(v.lib.mapAttrsToList, v.cliPackages, config.devClis),
+                  ["completionDir", nix`${config.xdg.stateHome}/dev-clis/zsh`],
+                  [
+                    "envName",
+                    lam("name", call(v.lib.toUpper, call(v.lib.replaceStrings, ["-"], ["_"], v.name))),
+                  ],
+                  [
+                    "expandHome",
+                    lam(
+                      "path",
+                      ifElse(
+                        call(v.lib.hasPrefix, "~/", v.path),
+                        op(v.home, "+", call(v.lib.removePrefix, "~", v.path)),
+                        v.path,
+                      ),
+                    ),
+                  ],
+                  ["home", config.home.homeDirectory],
+                  [
+                    "settings",
+                    lam(
+                      "name",
+                      lam(
+                        "cli",
+                        call(v.lib.concatStringsSep, "\n", [
+                          nix`name=${call(v.lib.escapeShellArg, v.name)}`,
+                          nix`default_checkout=${call(v.lib.escapeShellArg, call(v.expandHome, v.cli.checkout))}`,
+                          nix`checkout_env=${ifElse(op(v.cli.checkoutEnv, "==", null), nix`${call(v.envName, v.name)}_CHECKOUT`, v.cli.checkoutEnv)}`,
+                          nix`fallback_node=${pkgs.nodejs_24}/bin/node`,
+                          nix`fallback_node_major=${call(v.lib.versions.major, v.pkgs.nodejs_24.version)}`,
+                        ]),
+                      ),
+                    ),
+                  ],
+                  [
+                    "trackRef",
+                    lam(
+                      "cli",
+                      letIn(
+                        [
+                          [
+                            "parts",
+                            ifElse(
+                              op(v.cli.track, "==", null),
+                              null,
+                              call(v.builtins.match, "([^@]+)@([^@]+)", v.cli.track),
+                            ),
+                          ],
+                        ],
+                        ifElse(
+                          op(op(v.parts, "==", null), "||", op(v.cli.repo, "==", null)),
+                          "",
+                          nix`refs/remotes/${call(v.builtins.elemAt, v.parts, 1)}/${call(v.builtins.elemAt, v.parts, 0)}`,
                         ),
-                      },
-                      programs: {
-                        zsh: {
-                          initContent: mkIf(
-                            op(v.withCompletions, "!=", {}),
-                            mkAfter(
+                      ),
+                    ),
+                  ],
+                  [
+                    "withCompletions",
+                    call(
+                      v.lib.filterAttrs,
+                      lam("_", lam("cli", op(v.cli.completions, "!=", []))),
+                      config.devClis,
+                    ),
+                  ],
+                ],
+                {
+                  config: {
+                    home: {
+                      packages: call(
+                        v.lib.concatLists,
+                        call(v.lib.mapAttrsToList, v.cliPackages, config.devClis),
+                      ),
+                    },
+                    programs: {
+                      zsh: {
+                        initContent: mkIf(
+                          op(v.withCompletions, "!=", {}),
+                          mkAfter(
+                            call(
+                              v.lib.concatStrings,
                               call(
-                                v.lib.concatStrings,
-                                call(
-                                  v.lib.mapAttrsToList,
+                                v.lib.mapAttrsToList,
+                                lam(
+                                  "name",
                                   lam(
-                                    "name",
-                                    lam(
-                                      "_",
-                                      nix`if [[ -r ${v.completionDir}/_${v.name} ]]; then
+                                    "_",
+                                    nix`if [[ -r ${v.completionDir}/_${v.name} ]]; then
   autoload -Uz ${v.completionDir}/_${v.name} && compdef _${v.name} ${v.name}
 fi
 `,
-                                    ),
                                   ),
-                                  v.withCompletions,
                                 ),
+                                v.withCompletions,
                               ),
                             ),
                           ),
-                        },
+                        ),
                       },
                     },
-                    options: {
-                      devClis: call(v.lib.mkOption, {
-                        default: {},
-                        description:
-                          "Local dev CLIs exposed on PATH from a checkout's live source, one attribute per command.",
-                        type: call(
-                          v.lib.types.attrsOf,
-                          call(v.lib.types.submodule, {
-                            options: {
-                              build: call(v.lib.mkOption, {
-                                default: null,
-                                description:
-                                  "Shell command `<name>-update` runs in the checkout after installing, for an entry that is a build output.",
-                                type: call(v.lib.types.nullOr, v.lib.types.str),
-                              }),
-                              bundle: call(v.lib.mkOption, {
-                                default: null,
-                                description:
-                                  "Prebuilt entry the launcher runs instead of `entry` while its stamp names the checked-out commit; `<name>-update` builds it, `<NAME>_SOURCE=1` forces the source.",
-                                type: call(
-                                  v.lib.types.nullOr,
-                                  call(v.lib.types.submodule, {
-                                    options: {
-                                      build: call(v.lib.mkOption, {
-                                        description:
-                                          "Shell command `<name>-update` runs in the checkout to build the bundle and write the stamp.",
-                                        type: v.lib.types.str,
-                                      }),
-                                      entry: call(v.lib.mkOption, {
-                                        description: "Built entry file relative to the checkout.",
-                                        type: v.lib.types.str,
-                                      }),
-                                      stamp: call(v.lib.mkOption, {
-                                        description:
-                                          "File relative to the checkout whose first line is the commit the bundle was built from.",
-                                        type: v.lib.types.str,
-                                      }),
-                                    },
-                                  }),
-                                ),
-                              }),
-                              checkout: call(v.lib.mkOption, {
-                                description:
-                                  "Checkout the command runs (`~/` allowed); `<NAME>_CHECKOUT` overrides it per call.",
-                                type: v.lib.types.str,
-                              }),
-                              checkoutEnv: call(v.lib.mkOption, {
-                                default: null,
-                                description:
-                                  "Environment variable that overrides the checkout; defaults to `<NAME>_CHECKOUT`.",
-                                type: call(v.lib.types.nullOr, v.lib.types.str),
-                              }),
-                              completions: call(v.lib.mkOption, {
-                                default: [],
-                                description:
-                                  "Arguments that print the command's zsh completion; `<name>-update` caches the output.",
-                                type: call(v.lib.types.listOf, v.lib.types.str),
-                              }),
-                              entry: call(v.lib.mkOption, {
-                                description:
-                                  "Entry file relative to the checkout, run with the checkout's Node.",
-                                type: v.lib.types.str,
-                              }),
-                              repo: call(v.lib.mkOption, {
-                                default: null,
-                                description:
-                                  "jj repository `<name>-update` adds the checkout to as a workspace when it is missing.",
-                                type: call(v.lib.types.nullOr, v.lib.types.str),
-                              }),
-                              track: call(v.lib.mkOption, {
-                                default: null,
-                                description:
-                                  "jj revset `<name>-update` fetches and moves the checkout onto (for example main@origin).",
-                                type: call(v.lib.types.nullOr, v.lib.types.str),
-                              }),
-                            },
-                          }),
-                        ),
-                      }),
-                    },
                   },
-                ),
+                  options: {
+                    devClis: call(v.lib.mkOption, {
+                      default: {},
+                      description:
+                        "Local dev CLIs exposed on PATH from a checkout's live source, one attribute per command.",
+                      type: call(
+                        v.lib.types.attrsOf,
+                        call(v.lib.types.submodule, {
+                          options: {
+                            build: call(v.lib.mkOption, {
+                              default: null,
+                              description:
+                                "Shell command `<name>-update` runs in the checkout after installing, for an entry that is a build output.",
+                              type: call(v.lib.types.nullOr, v.lib.types.str),
+                            }),
+                            bundle: call(v.lib.mkOption, {
+                              default: null,
+                              description:
+                                "Prebuilt entry the launcher runs instead of `entry` while its stamp names the checked-out commit; `<name>-update` builds it, `<NAME>_SOURCE=1` forces the source.",
+                              type: call(
+                                v.lib.types.nullOr,
+                                call(v.lib.types.submodule, {
+                                  options: {
+                                    build: call(v.lib.mkOption, {
+                                      description:
+                                        "Shell command `<name>-update` runs in the checkout to build the bundle and write the stamp.",
+                                      type: v.lib.types.str,
+                                    }),
+                                    entry: call(v.lib.mkOption, {
+                                      description: "Built entry file relative to the checkout.",
+                                      type: v.lib.types.str,
+                                    }),
+                                    stamp: call(v.lib.mkOption, {
+                                      description:
+                                        "File relative to the checkout whose first line is the commit the bundle was built from.",
+                                      type: v.lib.types.str,
+                                    }),
+                                  },
+                                }),
+                              ),
+                            }),
+                            checkout: call(v.lib.mkOption, {
+                              description:
+                                "Checkout the command runs (`~/` allowed); `<NAME>_CHECKOUT` overrides it per call.",
+                              type: v.lib.types.str,
+                            }),
+                            checkoutEnv: call(v.lib.mkOption, {
+                              default: null,
+                              description:
+                                "Environment variable that overrides the checkout; defaults to `<NAME>_CHECKOUT`.",
+                              type: call(v.lib.types.nullOr, v.lib.types.str),
+                            }),
+                            completions: call(v.lib.mkOption, {
+                              default: [],
+                              description:
+                                "Arguments that print the command's zsh completion; `<name>-update` caches the output.",
+                              type: call(v.lib.types.listOf, v.lib.types.str),
+                            }),
+                            entry: call(v.lib.mkOption, {
+                              description:
+                                "Entry file relative to the checkout, run with the checkout's Node.",
+                              type: v.lib.types.str,
+                            }),
+                            repo: call(v.lib.mkOption, {
+                              default: null,
+                              description:
+                                "jj repository `<name>-update` adds the checkout to as a workspace when it is missing.",
+                              type: call(v.lib.types.nullOr, v.lib.types.str),
+                            }),
+                            track: call(v.lib.mkOption, {
+                              default: null,
+                              description:
+                                "jj revset `<name>-update` fetches and moves the checkout onto (for example main@origin).",
+                              type: call(v.lib.types.nullOr, v.lib.types.str),
+                            }),
+                          },
+                        }),
+                      ),
+                    }),
+                  },
+                },
+              ),
             ),
           },
         },

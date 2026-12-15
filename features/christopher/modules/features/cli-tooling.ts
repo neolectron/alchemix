@@ -7,38 +7,35 @@ export default lam(
     flake: {
       modules: {
         homeManager: {
-          "cli-tooling": module.homeManager(
-            { formals: ["config", "pkgs"], ellipsis: true },
-            ({ config, pkgs }) => ({
-              home: {
-                file: {
-                  [dyn(nix`${call(v.helpers.mkConfigPath, config, "/glow")}`)]: {
-                    force: true,
-                    recursive: true,
-                    source: call(v.helpers.mkAssetsPath, "/glow"),
-                  },
+          "cli-tooling": module.home({ formals: ["config", "pkgs"], ellipsis: true }, ({ config, pkgs }) => ({
+            home: {
+              file: {
+                [dyn(nix`${call(v.helpers.mkConfigPath, config, "/glow")}`)]: {
+                  force: true,
+                  recursive: true,
+                  source: call(v.helpers.mkAssetsPath, "/glow"),
                 },
-                packages: [
-                  pkgs.fastfetch,
-                  pkgs.fd,
-                  pkgs.fzf,
-                  pkgs.jq,
-                  pkgs.nixfmt,
-                  pkgs.ripgrep,
-                  pkgs.scrcpy,
-                  pkgs.unzip,
-                  pkgs.glow,
-                  pkgs.uv,
-                  pkgs.wget,
-                ],
               },
-              programs: {
-                bat: { config: { theme: "gruvbox-dark" }, enable: true },
-                yazi: { enable: true, enableZshIntegration: true },
-                zoxide: { enable: true, enableZshIntegration: true },
-              },
-            }),
-          ),
+              packages: [
+                pkgs.fastfetch,
+                pkgs.fd,
+                pkgs.fzf,
+                pkgs.jq,
+                pkgs.nixfmt,
+                pkgs.ripgrep,
+                pkgs.scrcpy,
+                pkgs.unzip,
+                pkgs.glow,
+                pkgs.uv,
+                pkgs.wget,
+              ],
+            },
+            programs: {
+              bat: { config: { theme: "gruvbox-dark" }, enable: true },
+              yazi: { enable: true, enableZshIntegration: true },
+              zoxide: { enable: true, enableZshIntegration: true },
+            },
+          })),
         },
       },
     },

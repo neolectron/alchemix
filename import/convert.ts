@@ -228,6 +228,8 @@ export class Converter {
   }
 
   static readonly CLASSES: Cls[] = ["nixos", "homeManager", "darwin"];
+  /** `module.<name>` of each class. */
+  static readonly API: Record<Cls, string> = { nixos: "nixos", homeManager: "home", darwin: "darwin" };
   /** The class a variable is the typed argument of (`config`/`pkgs` of a typed module). */
   static typedCls(bound: Set<string>, name: string): Cls | undefined {
     return Converter.CLASSES.find((c) => bound.has(`\0${name}:${c}`));
@@ -255,10 +257,10 @@ export class Converter {
       const typed = n.formals ? ["config", "pkgs"].filter((x) => names.includes(x) && n.arg !== x) : [];
       for (const t of typed) inner.add(`\0${t}:${cls}`);
       const params = this.params(n, inner);
-      return `module.${cls}(${params}, (${typed.length ? `{ ${typed.join(", ")} }` : ""}) => (${this.conv(n.body, inner)}))`;
+      return `module.${Converter.API[cls]}(${params}, (${typed.length ? `{ ${typed.join(", ")} }` : ""}) => (${this.conv(n.body, inner)}))`;
     }
     this.skipSite = n;
-    return `module.${cls}(${this.conv(n, bound)})`;
+    return `module.${Converter.API[cls]}(() => (${this.conv(n, bound)}))`;
   }
 
   /** A lambda's parameters as `lam`/`module` take them. */

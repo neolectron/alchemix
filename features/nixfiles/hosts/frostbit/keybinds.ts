@@ -8,7 +8,7 @@ export default lam(
       flake: {
         modules: {
           homeManager: {
-            "frostbit-keybinds": module.homeManager({ formals: [], ellipsis: true }, () => ({
+            "frostbit-keybinds": module.home({ formals: [], ellipsis: true }, () => ({
               programs: {
                 niri: {
                   settings: {

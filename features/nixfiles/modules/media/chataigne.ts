@@ -7,7 +7,7 @@ export default lam(
     flake: {
       modules: {
         homeManager: {
-          chataigne: module.homeManager({ formals: ["pkgs"], ellipsis: true }, ({ pkgs }) =>
+          chataigne: module.home({ formals: ["pkgs"], ellipsis: true }, ({ pkgs }) =>
             letIn(
               [
                 [

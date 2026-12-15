@@ -8,7 +8,7 @@ export default lam(
       flake: {
         modules: {
           homeManager: {
-            drydock: module.homeManager({ formals: ["pkgs"], ellipsis: true }, ({ pkgs }) => ({
+            drydock: module.home({ formals: ["pkgs"], ellipsis: true }, ({ pkgs }) => ({
               home: {
                 file: { "Library/Application Support/drydock/config.toml": { text: 'roots = ["~/dev"]\n' } },
                 packages: [

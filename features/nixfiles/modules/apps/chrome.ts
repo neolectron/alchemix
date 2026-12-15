@@ -7,7 +7,7 @@ export default lam(
     flake: {
       modules: {
         homeManager: {
-          chrome: module.homeManager({ formals: ["pkgs"], ellipsis: true }, ({ pkgs }) => ({
+          chrome: module.home({ formals: ["pkgs"], ellipsis: true }, ({ pkgs }) => ({
             home: { packages: [pkgs["google-chrome"]] },
             xdg: {
               configFile: {

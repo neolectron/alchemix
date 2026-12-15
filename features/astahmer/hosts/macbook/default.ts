@@ -46,7 +46,7 @@ export default lam(
                   v.hm.work,
                   v.hm.iris,
                   v.hm.testRemoteWorker,
-                  module.homeManager({ formals: ["pkgs"], ellipsis: true }, ({ pkgs }) => ({
+                  module.home({ formals: ["pkgs"], ellipsis: true }, ({ pkgs }) => ({
                     home: {
                       file: {
                         ".config/karabiner/karabiner.json": {
@@ -56,7 +56,7 @@ export default lam(
                       packages: [pkgs["karabiner-elements"]],
                     },
                   })),
-                  module.homeManager({ formals: [], ellipsis: true }, () => ({
+                  module.home({ formals: [], ellipsis: true }, () => ({
                     home: {
                       activation: {
                         landerAcNoSleep: call(
@@ -78,7 +78,7 @@ fi
                   v.hm.macosApps,
                   v.hm.raycastLocalExtensions,
                   v.hm.devClis,
-                  module.homeManager({ formals: [], ellipsis: true }, () => ({
+                  module.home({ formals: [], ellipsis: true }, () => ({
                     devClis: {
                       notre: {
                         bundle: {

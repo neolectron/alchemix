@@ -8,7 +8,7 @@ export default lam(
       flake: {
         modules: {
           homeManager: {
-            ryu: module.homeManager({ formals: ["pkgs"], ellipsis: true }, ({ pkgs }) => ({
+            ryu: module.home({ formals: ["pkgs"], ellipsis: true }, ({ pkgs }) => ({
               home: {
                 packages: [
                   sel(v.inputs, "self", "packages", nix`${v.pkgs.stdenv.hostPlatform.system}`, "ryu"),

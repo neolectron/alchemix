@@ -32,7 +32,7 @@ fi
             ),
           },
           homeManager: {
-            deskflow: module.homeManager({ formals: ["lib", "pkgs"], ellipsis: true }, ({ pkgs }) =>
+            deskflow: module.home({ formals: ["lib", "pkgs"], ellipsis: true }, ({ pkgs }) =>
               letIn(
                 [
                   [

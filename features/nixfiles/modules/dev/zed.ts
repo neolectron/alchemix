@@ -10,7 +10,7 @@ export default lam(
     flake: {
       modules: {
         homeManager: {
-          zed: module.homeManager({ formals: ["pkgs"], ellipsis: true }, ({ pkgs }) => ({
+          zed: module.home({ formals: ["pkgs"], ellipsis: true }, ({ pkgs }) => ({
             home: { packages: [pkgs["zed-editor"]] },
             xdg: {
               configFile: {

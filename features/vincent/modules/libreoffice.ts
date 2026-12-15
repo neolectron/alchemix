@@ -61,7 +61,7 @@ export default lam(
               })),
             },
             homeManager: {
-              libreoffice: module.homeManager(
+              libreoffice: module.home(
                 { formals: ["config", "lib", "pkgs"], ellipsis: true },
                 ({ config, pkgs }) =>
                   letIn(

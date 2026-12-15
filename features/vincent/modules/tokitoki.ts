@@ -8,7 +8,7 @@ export default lam(
       flake: {
         modules: {
           homeManager: {
-            tokitoki: module.homeManager({ formals: ["lib", "pkgs"], ellipsis: true }, ({ pkgs }) => ({
+            tokitoki: module.home({ formals: ["lib", "pkgs"], ellipsis: true }, ({ pkgs }) => ({
               imports: [v.inputs.tokitoki.homeManagerModules.default],
               programs: {
                 tokitoki: { enable: true, poll: { enable: mkIf(v.pkgs.stdenv.hostPlatform.isLinux, true) } },

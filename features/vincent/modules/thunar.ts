@@ -8,7 +8,7 @@ export default lam(
       flake: {
         modules: {
           homeManager: {
-            thunar: module.homeManager({ formals: ["pkgs"], ellipsis: true }, ({ pkgs }) => ({
+            thunar: module.home({ formals: ["pkgs"], ellipsis: true }, ({ pkgs }) => ({
               home: { packages: [pkgs.thunar] },
               xdg: {
                 mimeApps: { defaultApplications: { "inode/directory": ["thunar.desktop"] }, enable: true },

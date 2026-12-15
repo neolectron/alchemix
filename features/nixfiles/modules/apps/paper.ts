@@ -7,7 +7,7 @@ export default lam(
     flake: {
       modules: {
         homeManager: {
-          paper: module.homeManager({ formals: ["pkgs"], ellipsis: true }, ({ pkgs }) =>
+          paper: module.home({ formals: ["pkgs"], ellipsis: true }, ({ pkgs }) =>
             letIn(
               [
                 [

@@ -11,7 +11,7 @@ export default lam(
     {
       flake: {
         modules: {
-          darwin: { "remote-access": module.darwin({ services: { tailscale: { enable: true } } }) },
+          darwin: { "remote-access": module.darwin(() => ({ services: { tailscale: { enable: true } } })) },
           nixos: {
             "remote-access": module.nixos({ formals: ["pkgs"], ellipsis: true }, ({ pkgs }) => ({
               environment: {

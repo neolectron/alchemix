@@ -7,7 +7,7 @@ export default lam(
     flake: {
       modules: {
         homeManager: {
-          rodecaster: module.homeManager({ formals: ["pkgs"], ellipsis: true }, ({ pkgs }) => ({
+          rodecaster: module.home({ formals: ["pkgs"], ellipsis: true }, ({ pkgs }) => ({
             home: { packages: [call(v["rodecaster-pipewire-setup"], pkgs)] },
           })),
         },

@@ -8,7 +8,7 @@ export default lam(
       flake: {
         modules: {
           homeManager: {
-            tuyau: module.homeManager({ formals: ["pkgs"], ellipsis: true }, ({ pkgs }) => ({
+            tuyau: module.home({ formals: ["pkgs"], ellipsis: true }, ({ pkgs }) => ({
               imports: [v.inputs.tuyau.homeManagerModules.default],
               programs: {
                 tuyau: {

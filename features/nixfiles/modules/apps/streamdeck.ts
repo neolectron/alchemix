@@ -7,7 +7,7 @@ export default lam(
     flake: {
       modules: {
         homeManager: {
-          streamdeck: module.homeManager(
+          streamdeck: module.home(
             { formals: ["config", "lib", "pkgs"], ellipsis: true },
             ({ config, pkgs }) =>
               letIn(

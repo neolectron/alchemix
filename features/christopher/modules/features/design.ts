@@ -5,8 +5,8 @@ export default {
   flake: {
     modules: {
       darwin: {
-        "3d-design": module.darwin({ homebrew: { casks: ["bambu-studio", "bambu-connect"] } }),
-        design: module.darwin({ homebrew: { casks: ["figma", "cleanshot", "cap", "openpencil"] } }),
+        "3d-design": module.darwin(() => ({ homebrew: { casks: ["bambu-studio", "bambu-connect"] } })),
+        design: module.darwin(() => ({ homebrew: { casks: ["figma", "cleanshot", "cap", "openpencil"] } })),
       },
       nixos: {
         "3d-design": module.nixos({ formals: ["pkgs"], ellipsis: true }, ({ pkgs }) => ({

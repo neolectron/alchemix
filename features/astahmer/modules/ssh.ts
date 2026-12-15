@@ -8,15 +8,13 @@ export default lam(
       flake: {
         modules: {
           homeManager: {
-            ssh: module.homeManager(
-              { formals: ["config", "lib", "pkgs"], ellipsis: true },
-              ({ config, pkgs }) => ({
-                home: {
-                  activation: call(v.lib.optionalAttrs, v.pkgs.stdenv.hostPlatform.isDarwin, {
-                    sshFleetAuthorizedKey: call(
-                      v.lib.hm.dag.entryAfter,
-                      ["writeBoundary"],
-                      nix`authorizedKeys="$HOME/.ssh/authorized_keys"
+            ssh: module.home({ formals: ["config", "lib", "pkgs"], ellipsis: true }, ({ config, pkgs }) => ({
+              home: {
+                activation: call(v.lib.optionalAttrs, v.pkgs.stdenv.hostPlatform.isDarwin, {
+                  sshFleetAuthorizedKey: call(
+                    v.lib.hm.dag.entryAfter,
+                    ["writeBoundary"],
+                    nix`authorizedKeys="$HOME/.ssh/authorized_keys"
 mkdir -p "$HOME/.ssh"
 chmod 700 "$HOME/.ssh"
 touch "$authorizedKeys"
@@ -26,12 +24,12 @@ if ! ${pkgs.gnugrep}/bin/grep -qF " cachyos-fleet" "$authorizedKeys"; then
   echo "nixfiles: authorized the cachyos fleet key" >&2
 fi
 `,
-                    ),
-                  }),
-                  file: {
-                    ".ssh/config": {
-                      text: op(
-                        nix`Include ~/.orbstack/ssh/config
+                  ),
+                }),
+                file: {
+                  ".ssh/config": {
+                    text: op(
+                      nix`Include ~/.orbstack/ssh/config
 
 Host *
   ${call(v.lib.optionalString, v.pkgs.stdenv.isDarwin, "IdentityFile ~/.ssh/id_ed25519")}
@@ -55,21 +53,20 @@ Host m4-pro
   ServerAliveInterval 30
   ServerAliveCountMax 3
 `,
-                        "+",
-                        call(
-                          v.lib.optionalString,
-                          v.pkgs.stdenv.hostPlatform.isLinux,
-                          "Host github.com github.com-maocode\n  HostName github.com\n  User git\n  IdentityFile ~/.ssh/maocode_deploy\n  IdentitiesOnly yes\n\n# This Linux machine reaches the fleet with a key it generates itself\n# (`ssh-keygen -t ed25519 -f ~/.ssh/id_ed25519_fleet`), never committed.\n# The Macs' authorized_keys accept that one key; offering nothing else\n# here keeps the shared vault key out of the exchange. `m4-work` is the\n# M4's MagicDNS name, `mac-1` its LAN name, `m4-pro` the older alias.\nHost m1-perso m4-pro m4-work mac-1 emi-wsl\n  IdentityFile ~/.ssh/id_ed25519_fleet\n  IdentitiesOnly yes\n",
-                        ),
+                      "+",
+                      call(
+                        v.lib.optionalString,
+                        v.pkgs.stdenv.hostPlatform.isLinux,
+                        "Host github.com github.com-maocode\n  HostName github.com\n  User git\n  IdentityFile ~/.ssh/maocode_deploy\n  IdentitiesOnly yes\n\n# This Linux machine reaches the fleet with a key it generates itself\n# (`ssh-keygen -t ed25519 -f ~/.ssh/id_ed25519_fleet`), never committed.\n# The Macs' authorized_keys accept that one key; offering nothing else\n# here keeps the shared vault key out of the exchange. `m4-work` is the\n# M4's MagicDNS name, `mac-1` its LAN name, `m4-pro` the older alias.\nHost m1-perso m4-pro m4-work mac-1 emi-wsl\n  IdentityFile ~/.ssh/id_ed25519_fleet\n  IdentitiesOnly yes\n",
                       ),
-                    },
-                    ".ssh/known_hosts.github": {
-                      text: "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl\ngithub.com ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBEmKSENjQEezOmxkZMy7opKgwFB9nkt5YRrYMjNuG5N87uRgg6CLrbo5wAdT/y6v0mKV0U2w0WZ2YB/++Tpockg=\ngithub.com ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQCj7ndNxQowgcQnjshcLrqPEiiphnt+VTTvDP6mHBL9j1aNUkY4Ue1gvwnGLVlOhGeYrnZaMgRK6+PKCUXaDbC7qtbW8gIkhL7aGCsOr/C56SJMy/BCZfxd1nWzAOxSDPgVsmerOBYfNqltV9/hWCqBywINIR+5dIg6JTJ72pcEpEjcYgXkE2YEFXV1JHnsKgbLWNlhScqb2UmyRkQyytRLtL+38TGxkxCflmO+5Z8CSSNY7GidjMIZ7Q4zMjA2n1nGrlTDkzwDCsw+wqFPGQA179cnfGWOWRVruj16z6XyvxvjJwbz0wQZ75XK5tKSb7FNyeIEs4TT4jk+S4dhPeAUC5y+bDYirYgM4GC7uEnztnZyaVWQ7B381AK4Qdrwt51ZqExKbQpTUNn+EjqoTwvqNj4kqx5QUCI0ThS/YkOxJCXmPUWZbhjpCg56i+2aB6CmK2JGhn57K5mj0MNdBXA4/WnwH6XoPWJzK5Nyu2zB3nAZp+S5hpQs+p1vN1/wsjk=\n",
-                    },
+                    ),
+                  },
+                  ".ssh/known_hosts.github": {
+                    text: "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl\ngithub.com ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBEmKSENjQEezOmxkZMy7opKgwFB9nkt5YRrYMjNuG5N87uRgg6CLrbo5wAdT/y6v0mKV0U2w0WZ2YB/++Tpockg=\ngithub.com ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQCj7ndNxQowgcQnjshcLrqPEiiphnt+VTTvDP6mHBL9j1aNUkY4Ue1gvwnGLVlOhGeYrnZaMgRK6+PKCUXaDbC7qtbW8gIkhL7aGCsOr/C56SJMy/BCZfxd1nWzAOxSDPgVsmerOBYfNqltV9/hWCqBywINIR+5dIg6JTJ72pcEpEjcYgXkE2YEFXV1JHnsKgbLWNlhScqb2UmyRkQyytRLtL+38TGxkxCflmO+5Z8CSSNY7GidjMIZ7Q4zMjA2n1nGrlTDkzwDCsw+wqFPGQA179cnfGWOWRVruj16z6XyvxvjJwbz0wQZ75XK5tKSb7FNyeIEs4TT4jk+S4dhPeAUC5y+bDYirYgM4GC7uEnztnZyaVWQ7B381AK4Qdrwt51ZqExKbQpTUNn+EjqoTwvqNj4kqx5QUCI0ThS/YkOxJCXmPUWZbhjpCg56i+2aB6CmK2JGhn57K5mj0MNdBXA4/WnwH6XoPWJzK5Nyu2zB3nAZp+S5hpQs+p1vN1/wsjk=\n",
                   },
                 },
-              }),
-            ),
+              },
+            })),
           },
         },
       },

@@ -8,7 +8,7 @@ export default lam(
       flake: {
         modules: {
           homeManager: {
-            tools: module.homeManager({ formals: ["lib"], ellipsis: true }, () =>
+            tools: module.home({ formals: ["lib"], ellipsis: true }, () =>
               mkMerge([
                 {
                   programs: {

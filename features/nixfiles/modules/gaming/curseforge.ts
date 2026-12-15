@@ -7,7 +7,7 @@ export default lam(
     flake: {
       modules: {
         homeManager: {
-          curseforge: module.homeManager({ formals: ["pkgs"], ellipsis: true }, ({ pkgs }) =>
+          curseforge: module.home({ formals: ["pkgs"], ellipsis: true }, ({ pkgs }) =>
             letIn(
               [
                 ["build", "31983"],

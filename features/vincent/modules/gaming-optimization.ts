@@ -41,7 +41,9 @@ export default lam(
               programs: { steam: { platformOptimizations: { enable: true } } },
               specialisation: {
                 stock: {
-                  configuration: module.nixos({ boot: { kernelPackages: mkForce(v.pkgs.linuxPackages) } }),
+                  configuration: module.nixos(() => ({
+                    boot: { kernelPackages: mkForce(v.pkgs.linuxPackages) },
+                  })),
                 },
               },
             })),

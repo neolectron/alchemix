@@ -35,13 +35,13 @@ export default lam(
               v.darwin.theme,
               v.darwin["window-manager"],
               v.inputs["home-manager"].darwinModules["home-manager"],
-              module.darwin({
+              module.darwin(() => ({
                 "home-manager": {
                   backupFileExtension: "backup",
                   useGlobalPkgs: true,
                   useUserPackages: true,
                   users: {
-                    [dyn(nix`${v.username}`)]: module.homeManager({
+                    [dyn(nix`${v.username}`)]: module.home(() => ({
                       imports: [
                         v.hm.ai,
                         v.hm.christopher,
@@ -54,10 +54,10 @@ export default lam(
                         v.hm.theme,
                         v.hm["window-manager"],
                       ],
-                    }),
+                    })),
                   },
                 },
-              }),
+              })),
             ],
           }),
         },

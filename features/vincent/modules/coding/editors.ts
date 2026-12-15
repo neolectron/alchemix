@@ -21,7 +21,7 @@ export default lam(
       flake: {
         modules: {
           homeManager: {
-            codingEditors: module.homeManager({ formals: ["lib", "pkgs"], ellipsis: true }, ({ pkgs }) =>
+            codingEditors: module.home({ formals: ["lib", "pkgs"], ellipsis: true }, ({ pkgs }) =>
               letIn(
                 [
                   [

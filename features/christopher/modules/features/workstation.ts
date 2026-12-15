@@ -7,7 +7,7 @@ export default lam(
     flake: {
       modules: {
         homeManager: {
-          workstation: module.homeManager({ formals: ["lib", "pkgs"], ellipsis: true }, ({ pkgs }) => ({
+          workstation: module.home({ formals: ["lib", "pkgs"], ellipsis: true }, ({ pkgs }) => ({
             home: {
               activation: {
                 t3ServiceEnv: call(

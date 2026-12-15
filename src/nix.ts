@@ -97,7 +97,7 @@ export const pkg = (name: PackageName): Package => ({ __nix: attrPath("pkgs", na
 export const member = (set: PackageSet, name: string): Package => ({ __nix: attrPath(set.__nix, name) });
 
 const lockFile = path_.resolve(import.meta.dirname, "..", "generated", "flakes.lock.json");
-type LockEntry = { url?: string; storePath?: string; follows?: string; packages: string[]; nixos: string[]; homeManager: string[] };
+type LockEntry = { url?: string; storePath?: string; follows?: string; packages: string[]; nixos: string[]; homeManager: string[]; darwin?: string[] };
 const lock: Record<string, LockEntry> = fs.existsSync(lockFile)
   ? JSON.parse(fs.readFileSync(lockFile, "utf8"))
   : {};
@@ -113,10 +113,17 @@ const flakeRoot = (name: string): string => {
   return `(builtins.getFlake ${JSON.stringify(e.url)})`;
 };
 
+export type ModuleClass = "nixos" | "homeManager" | "darwin";
 /** A module a flake exports, for one module class. */
-export interface FlakeModule<C extends "nixos" | "homeManager"> extends NixExpr {
+export interface FlakeModule<C extends ModuleClass> extends NixExpr {
   readonly __moduleClass?: C;
 }
+/**
+ * A module of one class: a flake's, or one written with `module.*`. The class
+ * is in the type, so a home-manager module in a NixOS machine's `imports`
+ * is a type error.
+ */
+export type ClassModule<C extends ModuleClass> = (NixExpr | NixApply) & { readonly __moduleClass?: C };
 /** A flake input itself (e.g. a nixpkgs to evaluate machines with). */
 export interface FlakeInput extends NixExpr {
   readonly __flake: true;
@@ -147,9 +154,9 @@ export const flakes: Flakes = Object.fromEntries(
 export const flakeModules: FlakeModules = Object.fromEntries(
   Object.entries(lock).map(([name, entry]) => {
     // Plain objects (not proxies): `"terminal" in flakeModules.nixfiles.nixos` works.
-    const pick = (cls: "nixos" | "homeManager", attrs: string[]) =>
+    const pick = (cls: ModuleClass, attrs: string[]) =>
       Object.fromEntries(
-        [...new Set(entry[cls])].map((m) => [
+        [...new Set(entry[cls] ?? [])].map((m) => [
           m,
           Object.freeze({
             __nix: `let f = ${flakeRoot(name)}; in ${attrs
@@ -163,6 +170,7 @@ export const flakeModules: FlakeModules = Object.fromEntries(
       {
         nixos: pick("nixos", ["nixosModules", "modules.nixos"]),
         homeManager: pick("homeManager", ["homeModules", "homeManagerModules", "modules.homeManager"]),
+        darwin: pick("darwin", ["darwinModules", "modules.darwin"]),
       },
     ];
   }),
@@ -334,29 +342,6 @@ export const toJSON = (v: unknown): NixApply<string> => apply("builtins.toJSON",
 export const override = (pkg: Package, args: Record<string, unknown>): Package => ({
   __nix: `(${pkg.__nix}).override ${render(args)}`,
 });
-
-/**
- * Shaped like a flake-parts module (`{ _class; _file; imports = [ { imports = [ { _file; imports = [ m ]; } ]; } ]; }`):
- * the extra level decides where the module's definitions land in the merge
- * order, so a feature moved from flake-parts to TypeScript merges its lists
- * (home.packages…) in the same order, and `_class` makes Nix check the class.
- */
-const inlineModule = (cls: "nixos" | "homeManager", name: string, config: unknown) => ({
-  // Same nesting as flake-parts' `flake.modules.<class>.<name>` (the body is
-  // three imports deep): the module system walks imports breadth-first.
-  __nix: `{ _class = ${render(cls)}; _file = ${render(`alchemix#${cls}.${name}`)}; imports = [ { imports = [ { _file = ${render(`alchemix#${cls}.${name}.body`)}; imports = [ ({ config, lib, pkgs, ... }: { config = ${render(config)}; }) ]; } ]; } ]; }`,
-});
-
-/**
- * A NixOS module written in TypeScript, usable wherever a flake's module is
- * (`imports`), at the same position. Typed against NixOS's options.
- */
-export const nixosModule = (name: string, config: import("../generated/nixos.ts").NixosConfig): FlakeModule<"nixos"> =>
-  inlineModule("nixos", name, config);
-
-/** A home-manager module written in TypeScript (see {@link nixosModule}). */
-export const homeModule = (name: string, config: import("../generated/home.ts").HomeConfig): FlakeModule<"homeManager"> =>
-  inlineModule("homeManager", name, config);
 
 // ------------------------------------------------------------- the Nix language in TypeScript
 // What `pnpm import` writes: every Nix construct has a TypeScript form, so a
@@ -548,20 +533,40 @@ export type Module<C> = ModuleBody<C> | NixApply<ModuleBody<C>>;
 /** A module's arguments: `config` and `pkgs` typed, the rest (`lib`, `inputs`…) any. */
 export type ModuleArgs<C> = { readonly config: Read<C>; readonly pkgs: Pkgs; readonly [name: string]: any };
 
-type ModuleOf<C> = {
-  /** A module that is an attrset. */
-  (body: Module<C>): NixApply;
-  /** A module that is a function of its arguments (`{ config, pkgs, ... }: …`). */
-  (params: Formals, fn: (args: ModuleArgs<C>) => Module<C>): NixApply;
+type ModuleOf<C, K extends ModuleClass> = {
+  /**
+   * A module, as a function of its arguments: `({ config, pkgs }) => ({ … })`,
+   * or `() => ({ … })` when it needs none. The arguments it reads become the
+   * Nix lambda's (`{ config, pkgs, ... }:`); with none, it is a plain attrset.
+   */
+  (fn: (args: ModuleArgs<C>) => Module<C>): ClassModule<K>;
+  /** With the Nix arguments spelled out (defaults, `args @ { … }`), as `pnpm import` writes them. */
+  (params: Formals, fn: (args: ModuleArgs<C>) => Module<C>): ClassModule<K>;
 };
-const moduleOf = <C>(): ModuleOf<C> =>
-  ((a: unknown, fn?: (args: unknown) => unknown) => (fn ? lam(a as Formals, fn(v)) : a)) as ModuleOf<C>;
 
-/** `module.nixos(…)`, `module.homeManager(…)`, `module.darwin(…)` for one set of option types. */
+/** Calls `fn` with arguments that record which ones it reads, in order. */
+const withRecordedArgs = (fn: (args: any) => unknown) => {
+  const used: string[] = [];
+  const args = new Proxy({}, {
+    get: (_, p) => {
+      if (typeof p !== "string" || RESERVED.has(p)) return undefined;
+      if (!used.includes(p)) used.push(p);
+      return ref(p);
+    },
+  });
+  const body = fn(args);
+  return used.length ? lam({ formals: used, ellipsis: true }, body) : body;
+};
+
+const moduleOf = <C, K extends ModuleClass>(): ModuleOf<C, K> =>
+  ((a: unknown, fn?: (args: unknown) => unknown) =>
+    fn ? lam(a as Formals, fn(v)) : withRecordedArgs(a as never)) as ModuleOf<C, K>;
+
+/** `module.nixos(…)`, `module.home(…)`, `module.darwin(…)` for one set of option types. */
 export const typedModules = <Nixos, Home, Darwin>() => ({
-  nixos: moduleOf<Nixos>(),
-  homeManager: moduleOf<Home>(),
-  darwin: moduleOf<Darwin>(),
+  nixos: moduleOf<Nixos, "nixos">(),
+  home: moduleOf<Home, "homeManager">(),
+  darwin: moduleOf<Darwin, "darwin">(),
 });
 
 /** Option types of NixOS, home-manager and nix-darwin, with every locked flake's modules (niri, nixvim…). */
@@ -571,7 +576,7 @@ export type { Darwin as DarwinOptions, Home as HomeOptions, Nixos as NixosOption
  * Typed modules, written by hand or by `pnpm import`:
  *
  * ```ts
- * module.homeManager({ formals: ["config", "pkgs"], ellipsis: true }, ({ config, pkgs }) => ({
+ * module.home(({ config, pkgs }) => ({
  *   home: { packages: [pkgs.eza] },
  *   programs: { niri: { settings: { input: { keyboard: { xkb: { layout: "fr" } } } } } },
  *   xdg: { configFile: { "x/y": { text: nix`home is ${config.home.homeDirectory}` } } },

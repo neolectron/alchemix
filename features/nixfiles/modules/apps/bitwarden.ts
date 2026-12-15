@@ -31,43 +31,41 @@ export default lam(
       },
       modules: {
         homeManager: {
-          bitwarden: module.homeManager(
-            { formals: ["config", "lib", "pkgs"], ellipsis: true },
-            ({ config, pkgs }) =>
-              letIn([["secret", call(v.pkgs.callPackage, path("../../packages/secret"), {})]], {
-                home: {
-                  activation: {
-                    secretConfig: call(
-                      v.lib.hm.dag.entryAfter,
-                      ["writeBoundary"],
-                      nix`run ${pkgs.bash}/bin/bash ${source("packages/secret/init-config.sh")} ${call(v.lib.escapeShellArg, config.home.homeDirectory)}
+          bitwarden: module.home({ formals: ["config", "lib", "pkgs"], ellipsis: true }, ({ config, pkgs }) =>
+            letIn([["secret", call(v.pkgs.callPackage, path("../../packages/secret"), {})]], {
+              home: {
+                activation: {
+                  secretConfig: call(
+                    v.lib.hm.dag.entryAfter,
+                    ["writeBoundary"],
+                    nix`run ${pkgs.bash}/bin/bash ${source("packages/secret/init-config.sh")} ${call(v.lib.escapeShellArg, config.home.homeDirectory)}
 `,
-                    ),
-                  },
-                  packages: [pkgs["bitwarden-desktop"], pkgs["bitwarden-cli"], v.secret],
-                  sessionVariables: {
-                    SSH_AUTH_SOCK: nix`${config.home.homeDirectory}/.bitwarden-ssh-agent.sock`,
-                  },
+                  ),
                 },
-                programs: {
-                  bash: {
-                    initExtra: mkIf(
-                      config.programs.bash.enable,
-                      mkAfter(nix`source ${source("packages/secret/shell.sh")}
+                packages: [pkgs["bitwarden-desktop"], pkgs["bitwarden-cli"], v.secret],
+                sessionVariables: {
+                  SSH_AUTH_SOCK: nix`${config.home.homeDirectory}/.bitwarden-ssh-agent.sock`,
+                },
+              },
+              programs: {
+                bash: {
+                  initExtra: mkIf(
+                    config.programs.bash.enable,
+                    mkAfter(nix`source ${source("packages/secret/shell.sh")}
 source ${source("packages/secret/completion.bash")}
 `),
-                    ),
-                  },
-                  zsh: {
-                    initContent: mkIf(
-                      config.programs.zsh.enable,
-                      mkAfter(nix`source ${source("packages/secret/shell.sh")}
+                  ),
+                },
+                zsh: {
+                  initContent: mkIf(
+                    config.programs.zsh.enable,
+                    mkAfter(nix`source ${source("packages/secret/shell.sh")}
 source ${source("packages/secret/completion.zsh")}
 `),
-                    ),
-                  },
+                  ),
                 },
-              }),
+              },
+            }),
           ),
         },
       },
