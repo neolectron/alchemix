@@ -222,31 +222,52 @@ const genFlakeOptions = async (force) => {
       ...configs.flatMap(([kind, name]) => (kind === "home" ? ["system"] : ["system", "users"]).map((part) => ({ kind, name, part }))),
       ...features.map(([cls, name]) => ({ cls, name })),
     ];
+    const evalNix = (args) => run("nix-instantiate", [...flags, "--eval", "--read-write-mode", "--strict", "--json", ...args]);
+    const configArgs = (j, at, only, names) => ["gen/flake-options.nix", "--arg", "flake", source,
+      "--argstr", "kind", j.kind, "--argstr", "name", j.name, "--argstr", "part", j.part,
+      "--argstr", "shape", j.part === "users" ? shapePath("home") : shapePath(j.kind),
+      "--argstr", "at", JSON.stringify(at), ...(only ? ["--argstr", "only", only] : []), ...(names ? ["--arg", "names", "true"] : [])];
+    /**
+     * A configuration's options at `at` (only `only` when given). Some errors
+     * escape the walk's tryEval (an invalid regex, an abort); a group that
+     * fails is then walked child by child, so one broken option costs that
+     * option and not the whole configuration.
+     */
+    const walkConfig = async (j, at = [], only = null) => {
+      const r = await evalNix(configArgs(j, at, only, false));
+      if (r.status === 0) return { trees: [JSON.parse(r.stdout)], skipped: [] };
+      const here = only ? [...at, only] : at;
+      const skip = { trees: [], skipped: [{ path: here.join(".") || "(all options)", error: lastError(r) }] };
+      if (here.length >= 8) return skip;
+      const n = await evalNix(configArgs(j, here, null, true));
+      const children = n.status === 0 ? JSON.parse(n.stdout) : [];
+      if (!children.length) return skip;
+      const parts = await pool(children, 8, (child) => walkConfig(j, here, child));
+      return { trees: parts.flatMap((p) => p.trees), skipped: parts.flatMap((p) => p.skipped) };
+    };
     const results = await pool(jobs, 8, (j) =>
-      run("nix-instantiate", [...flags, "--eval", "--read-write-mode", "--strict", "--json", ...(j.cls
-        ? ["gen/feature-options.nix", "--arg", "flake", source, "--argstr", "cls", j.cls, "--argstr", "name", j.name,
-          "--argstr", "shape", shapePath(j.cls === "homeManager" ? "home" : j.cls)]
-        : ["gen/flake-options.nix", "--arg", "flake", source, "--argstr", "kind", j.kind, "--argstr", "name", j.name,
-          "--argstr", "part", j.part, "--argstr", "shape", j.part === "users" ? shapePath("home") : shapePath(j.kind)])]));
+      j.cls
+        ? evalNix(["gen/feature-options.nix", "--arg", "flake", source, "--argstr", "cls", j.cls, "--argstr", "name", j.name,
+          "--argstr", "shape", shapePath(j.cls === "homeManager" ? "home" : j.cls)])
+        : walkConfig(j));
     let alone = 0;
     jobs.forEach((j, i) => {
       const r = results[i];
-      if (r.status !== 0) {
-        if (!j.cls) console.error(`  ${flake} ${j.kind} ${j.name} ${j.part}: not evaluable (${r.stderr.split("\n").filter((l) => /error:/.test(l)).at(-1)?.trim()})`);
-        return;
-      }
-      const t = JSON.parse(r.stdout);
       if (j.cls) {
+        if (r.status !== 0) return;
         alone++;
         const which = j.cls === "homeManager" ? "home" : j.cls;
-        trees[which] = mergeTrees(trees[which], t);
-      } else if (j.part === "users") {
-        for (const u of Object.values(t)) trees.home = mergeTrees(trees.home, u);
-        sources.push(`${j.kind} ${j.name} (home-manager users)`);
-      } else {
-        trees[j.kind] = mergeTrees(trees[j.kind], t);
-        sources.push(`${j.kind} ${j.name}`);
+        trees[which] = mergeTrees(trees[which], JSON.parse(r.stdout));
+        return;
       }
+      const label = `${j.kind} ${j.name}${j.part === "users" ? " (home-manager users)" : ""}`;
+      for (const s of r.skipped) console.error(`  ${flake} ${label}: skipped ${s.path} (${s.error})`);
+      if (!r.trees.length) return;
+      for (const t of r.trees) {
+        if (j.part === "users") for (const u of Object.values(t)) trees.home = mergeTrees(trees.home, u);
+        else trees[j.kind] = mergeTrees(trees[j.kind], t);
+      }
+      sources.push(r.skipped.length ? `${label} (${r.skipped.length} skipped)` : label);
     });
     if (features.length) sources.push(`${alone}/${features.length} exported modules`);
     for (const w of ["nixos", "darwin"]) {
@@ -257,6 +278,8 @@ const genFlakeOptions = async (force) => {
     console.error(`flake-options/${flake}.json.gz: ${sources.join(", ") || "nothing"}`);
   }
 };
+
+const lastError = (r) => r.stderr.split("\n").filter((l) => /error:/.test(l)).at(-1)?.trim();
 
 const readGz = (f) => JSON.parse(gunzipSync(fs.readFileSync(f)).toString("utf8"));
 
