@@ -255,7 +255,8 @@ home-manager) evaluate to **exactly** the flake's own derivation. A config
 that is broken upstream (astahmer's `workstation` builds a Swift package during
 evaluation, and it fails) fails the same way through alchemix.
 
-**2. Import.** `pnpm import <flake>` converts **every `.nix` file** of a
+**2. Import.** `pnpm run import <flake>` (`pnpm run`, since `pnpm import` is
+a pnpm builtin that rewrites the lockfile) converts **every `.nix` file** of a
 flake to TypeScript under `features/<flake>/`, one `.ts` per `.nix`:
 `flake.nix`, hosts, flake-parts features, plain module files
 (`imports = [ ./hardware-configuration.nix ]`), packages. Any layout, not
@@ -281,7 +282,7 @@ the way Nix reads it (`flake.modules.<class>.x`, `nixosModules.x`, the
 `imports`, `home-manager.users.<u>`, `sharedModules`, across files) and emits
 `module.<class>(…)` with `config` / `pkgs` typed. Every imported flake
 type-checks with no error, except one real mistake, marked
-`@ts-expect-error` and reported by `pnpm import`: Christopher's darwin
+`@ts-expect-error` and reported by `pnpm run import`: Christopher's darwin
 `sound` module sets `home.brews`, which nix-darwin doesn't have. Nothing
 evaluates that module, so Nix never said.
 
@@ -330,7 +331,7 @@ Getting identical hashes meant matching Nix exactly where it is subtle:
 
 ## Porting a real config: `neolectron/nixfiles`' frostbit
 
-`pnpm import nixfiles` turned the whole repository into TypeScript
+`pnpm run import nixfiles` turned the whole repository into TypeScript
 ([features/nixfiles/](features/nixfiles)), the host included
 ([hosts/frostbit/default.ts](features/nixfiles/hosts/frostbit/default.ts)).
 [test/frostbit.test.ts](test/frostbit.test.ts) deploys it as a `Nix.Machine`

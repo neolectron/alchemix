@@ -1,5 +1,5 @@
 /**
- * neolectron/nixfiles in TypeScript (features/nixfiles/, `pnpm import
+ * neolectron/nixfiles in TypeScript (features/nixfiles/, `pnpm run import
  * nixfiles`), deployed as a Nix.Machine: frostbit evaluates to exactly the
  * system `nixosConfigurations.frostbit` builds, the one running on frostbit.
  * Nothing is built or deployed.

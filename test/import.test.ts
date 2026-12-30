@@ -1,5 +1,5 @@
 /**
- * `pnpm import`: every .nix file of a flake (flake.nix, hosts, modules,
+ * `pnpm run import`: every .nix file of a flake (flake.nix, hosts, modules,
  * packages) converted to TypeScript (features/<flake>/). Rendered back to
  * Nix and evaluated with the flake's own locked inputs, every configuration
  * of the flake must be bit-for-bit the same derivation as the original.
@@ -59,7 +59,7 @@ const tweak = (files: Record<string, unknown>) => {
 };
 
 for (const flake of ["nixfiles", "vincent", "astahmer", "christopher"]) {
-  describe(`pnpm import ${flake}`, () => {
+  describe(`pnpm run import ${flake}`, () => {
     test("every .nix file is TypeScript, none left as raw Nix", async () => {
       const { coverage }: Imported = await import(`../features/${flake}/index.ts`);
       const nixFiles = (fs.readdirSync(lock[flake].storePath, { recursive: true }) as string[]).filter(
