@@ -57,6 +57,32 @@ for (const rel of files) {
   asts.set(rel, { parsed, top: parse(parsed) });
 }
 
+// `inputs.x` (or `inherit (inputs) x`) where the flake has no input `x`:
+// Nix only notices when something evaluates that file, which may be never.
+const lockFile = path.join(src, "flake.lock");
+const declaredInputs = new Set(["self", ...(fs.existsSync(lockFile) ? Object.keys(JSON.parse(fs.readFileSync(lockFile, "utf8")).nodes.root.inputs ?? {}) : [])]);
+const undeclared: string[] = [];
+const isInputs = (n: Node | undefined): boolean => (n?.t === "paren" ? isInputs(n.e) : n?.t === "id" && n.v === "inputs");
+const inputsUsed = (n: unknown, used: Set<string>): Set<string> => {
+  if (Array.isArray(n)) for (const x of n) inputsUsed(x, used);
+  else if (typeof n === "object" && n !== null) {
+    if ("t" in n && n.t === "select" && "e" in n && "path" in n && !("or" in n && n.or)) {
+      const { e, path: keys } = n as { e: Node; path: Array<{ static?: string }> };
+      if (isInputs(e) && keys[0]?.static) used.add(keys[0].static);
+    }
+    if ("t" in n && n.t === "inherit" && "from" in n && "names" in n) {
+      const { from, names } = n as { from?: Node; names: string[] };
+      if (isInputs(from)) for (const name of names) used.add(name);
+    }
+    for (const x of Object.values(n)) inputsUsed(x, used);
+  }
+  return used;
+};
+if (fs.existsSync(lockFile))
+  for (const [rel, { top }] of asts)
+    for (const name of [...inputsUsed(top, new Set())].sort())
+      if (!declaredInputs.has(name)) undeclared.push(`${rel}: inputs.${name}`);
+
 // Pass 2: which modules are of which class (classify.ts). A file used as a
 // module of one class is typed as such; used as two, it stays untyped.
 const fileClass = new Map<string, Cls | null>();
@@ -174,7 +200,7 @@ index += `import { typescriptFlake } from "../../src/nix.ts";\n`;
 files.forEach((rel, i) => (index += `import f${i} from "./${tsOf(rel)}";\n`));
 index += `\nexport const flake = typescriptFlake(${JSON.stringify(flakeName)}, {\n`;
 files.forEach((rel, i) => (index += `  ${JSON.stringify(rel)}: f${i},\n`));
-index += `});\n\n/** Values with a TypeScript form, references to Nix variables, and what is left as raw Nix. */\nexport const coverage = ${JSON.stringify({ files: files.length, ...total, typeErrors: findings.length })};\n`;
+index += `});\n\n/** Values with a TypeScript form, references to Nix variables, and what is left as raw Nix. */\nexport const coverage = ${JSON.stringify({ files: files.length, ...total, typeErrors: findings.length, undeclaredInputs: undeclared.length })};\n`;
 fs.writeFileSync(path.join(OUT, "index.ts"), index);
 
 console.log(
@@ -183,4 +209,5 @@ console.log(
     `${total.raw} raw (${total.rawChars} chars of raw Nix)`,
 );
 for (const f of findings) console.log(`  type error in the original Nix: ${f}`);
+for (const u of undeclared) console.log(`  input the flake does not declare: ${u}`);
 if (process.env.RAW_KINDS) console.log(JSON.stringify(Object.entries(rawKinds).sort((a, b) => b[1] - a[1])));

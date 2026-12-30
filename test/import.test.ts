@@ -21,7 +21,7 @@ const KIND = {
 
 type Imported = {
   flake: ReturnType<typeof typescriptFlake>;
-  coverage: { files: number; typed: number; modules: number; typedReads: number; refs: number; raw: number; typeErrors: number };
+  coverage: { files: number; typed: number; modules: number; typedReads: number; refs: number; raw: number; typeErrors: number; undeclaredInputs: number };
 };
 
 /**
@@ -67,6 +67,7 @@ for (const flake of ["nixfiles", "vincent", "astahmer", "christopher"]) {
       );
       expect(coverage.files).toBe(nixFiles.length);
       expect(coverage.raw).toBe(0);
+      expect(coverage.undeclaredInputs).toBe(0);
     });
 
     test("modules are typed by their class, and only real mistakes of the original fail to type-check", async () => {
